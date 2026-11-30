@@ -20,8 +20,12 @@ import java.util.List;
  */
 public class FriendDao {
 
-    /** Cột người dùng cần cho các màn bạn bè. Trạng thái online thật tính bằng hàm chung ở UserDao. */
-    private static final String USER_COLUMNS = "u.id, u.username, u.full_name, u.is_online";
+    /**
+     * Cột người dùng cần cho các màn bạn bè. Cột {@code online} tính bằng điều kiện chung
+     * {@link UserDao#onlineSql(String)} (is_online + last_seen), không đọc thẳng {@code is_online}.
+     */
+    private static final String USER_COLUMNS =
+            "u.id, u.username, u.full_name, " + UserDao.onlineSql("u") + " AS online";
 
     // ------------------------------------------------------------------ đọc
 
@@ -150,7 +154,7 @@ public class FriendDao {
         u.setId(rs.getInt("id"));
         u.setUsername(rs.getString("username"));
         u.setFullName(rs.getString("full_name"));
-        u.setOnline(rs.getBoolean("is_online"));
+        u.setOnline(rs.getBoolean("online"));
         return u;
     }
 }
