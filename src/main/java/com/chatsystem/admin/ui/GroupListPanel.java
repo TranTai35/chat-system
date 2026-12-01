@@ -1,14 +1,24 @@
 package com.chatsystem.admin.ui;
 
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
+import com.chatsystem.model.GroupSummary;
+import com.chatsystem.service.GroupService;
 
 import javax.swing.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.text.Collator;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Admin 3. Danh sách các nhóm chat.
- * - Sắp xếp theo tên / thời gian tạo, lọc theo tên nhóm
- * - Xem danh sách thành viên, danh sách admin của nhóm (mở GroupMembersDialog)
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
+ * - Sắp xếp theo tên / thời gian tạo, lọc theo tên nhóm (ô tìm kiếm, lọc ngay trên bảng)
+ * - Xem danh sách thành viên, danh sách admin của nhóm đang chọn (mở GroupMembersDialog)
+ * Dữ liệu lấy qua {@link GroupService#listGroups} (không gọi DAO trực tiếp), tải lại mỗi lần mở màn.
  */
 public class GroupListPanel extends BaseTablePanel {
 
@@ -17,6 +27,13 @@ public class GroupListPanel extends BaseTablePanel {
     public static final int COL_ADMINS = 2;
     public static final int COL_ENCRYPTED = 3;
     public static final int COL_CREATED = 4;
+
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private final GroupService groupService = new GroupService();
+
+    /** id nhóm theo đúng thứ tự dòng trong model của bảng (bảng chỉ hiện tên, không hiện id). */
+    private final List<Integer> groupIds = new ArrayList<>();
 
     private final JButton membersButton;
     private final JButton adminsButton;
@@ -29,7 +46,9 @@ public class GroupListPanel extends BaseTablePanel {
         setSearchPlaceholder("Tìm theo tên nhóm");
         setSearchColumns(COL_NAME);
 
-        // ----- Sắp xếp -----
+        // ----- Sắp xếp (ngày dạng yyyy-MM-dd nên sắp theo chuỗi cũng đúng thứ tự) -----
+        // Tên tiếng Việt: so sánh theo quy tắc tiếng Việt để "Đá bóng" đứng sau "D", không bị dồn xuống cuối
+        getSorter().setComparator(COL_NAME, Collator.getInstance(Locale.forLanguageTag("vi-VN")));
         addSortOption("Tên (A-Z)", COL_NAME, SortOrder.ASCENDING);
         addSortOption("Tên (Z-A)", COL_NAME, SortOrder.DESCENDING);
         addSortOption("Mới tạo nhất", COL_CREATED, SortOrder.DESCENDING);
@@ -39,7 +58,6 @@ public class GroupListPanel extends BaseTablePanel {
         membersButton = addAction("Xem thành viên");
         adminsButton = addAction("Xem admin");
 
-                // Mở dialog thành viên / admin của nhóm đang chọn (giống cách Tài gắn nút ở UserManagementPanel)
         membersButton.addActionListener(e -> openMembersDialog(false));
         adminsButton.addActionListener(e -> openMembersDialog(true));
 
@@ -49,32 +67,43 @@ public class GroupListPanel extends BaseTablePanel {
         setColumnWidth(COL_ENCRYPTED, 90);
         setColumnWidth(COL_CREATED, 110);
 
-        loadMockData();
+        // Mỗi lần chọn màn này ở menu thì tải lại (giữ đúng wireframe, không thêm nút Làm mới)
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                loadData();
+            }
+        });
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1. */
-    private void loadMockData() {
-        addRow("Nhóm đồ án Java", 3, 1, "Có", "2026-11-16");
-        addRow("Lớp 24CTT3", 42, 2, "Không", "2026-09-05");
-        addRow("CLB Guitar HCMUS", 18, 2, "Không", "2026-09-12");
-        addRow("Đá bóng thứ 7", 12, 1, "Không", "2026-09-28");
-        addRow("Ôn thi Cấu trúc dữ liệu", 9, 1, "Có", "2026-10-02");
-        addRow("Phòng trọ Q5", 4, 1, "Không", "2026-10-07");
-        addRow("Team Hackathon", 5, 2, "Có", "2026-10-15");
-        addRow("Gia đình", 6, 1, "Không", "2026-10-21");
-        addRow("Học tiếng Nhật N4", 15, 1, "Không", "2026-10-30");
-        addRow("Ăn vặt Nguyễn Văn Cừ", 23, 3, "Không", "2026-11-04");
-        addRow("Mạng máy tính nhóm 2", 4, 1, "Có", "2026-11-09");
+    /** Tải danh sách nhóm ở luồng nền. */
+    private void loadData() {
+        Async.run(() -> groupService.listGroups(null), list -> {
+            groupIds.clear();
+            List<Object[]> rows = new ArrayList<>();
+            for (GroupSummary g : list) {
+                groupIds.add(g.getId());
+                rows.add(new Object[]{g.getName(), g.getMemberCount(), g.getAdminCount(),
+                        g.isEncrypted() ? "Có" : "Không", g.getCreatedAt().format(DATE)});
+            }
+            setRows(rows);
+        });
     }
 
-        /** Chưa chọn dòng nào thì mở theo nhóm đầu bảng, để luôn có dữ liệu mock. */
+    /** Mở dialog thành viên / admin của nhóm đang chọn. Chưa chọn nhóm thì báo, không tự mở nhóm đầu bảng. */
     private void openMembersDialog(boolean adminsOnly) {
         int row = getSelectedModelRow();
-        String groupName = (String) getModel().getValueAt(row >= 0 ? row : 0, COL_NAME);
-        new GroupMembersDialog(SwingUtilities.getWindowAncestor(this), groupName, adminsOnly).setVisible(true);
+        if (row < 0 || row >= groupIds.size()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một nhóm.", "Thông báo",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        int groupId = groupIds.get(row);
+        String groupName = (String) getModel().getValueAt(row, COL_NAME);
+        new GroupMembersDialog(SwingUtilities.getWindowAncestor(this), groupId, groupName, adminsOnly)
+                .setVisible(true);
     }
 
-    // Getter để gắn sự kiện ở Phiên bản 2
     public JButton getMembersButton() { return membersButton; }
     public JButton getAdminsButton() { return adminsButton; }
 }

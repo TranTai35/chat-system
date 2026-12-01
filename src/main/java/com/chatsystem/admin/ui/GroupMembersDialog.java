@@ -1,24 +1,35 @@
 package com.chatsystem.admin.ui;
 
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseDialog;
 import com.chatsystem.common.ui.BaseTablePanel;
+import com.chatsystem.model.GroupMember;
+import com.chatsystem.service.GroupService;
 
 import javax.swing.*;
 import java.awt.*;
+import java.text.Collator;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Admin 3. Dialog xem thành viên / xem admin của một nhóm chat (chỉ để xem).
  * adminsOnly = false: danh sách thành viên; true: danh sách admin.
- * Mở từ GroupListPanel:
+ * Dữ liệu lấy qua {@link GroupService#listMembers}. Mở từ GroupListPanel:
  * <pre>
- * new GroupMembersDialog(SwingUtilities.getWindowAncestor(this), "Nhóm đồ án Java", false).setVisible(true);
+ * new GroupMembersDialog(SwingUtilities.getWindowAncestor(this), groupId, "Nhóm đồ án Java", false).setVisible(true);
  * </pre>
  */
 public class GroupMembersDialog extends BaseDialog {
 
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private final GroupService groupService = new GroupService();
     private final BaseTablePanel table;
 
-    public GroupMembersDialog(Window owner, String groupName, boolean adminsOnly) {
+    public GroupMembersDialog(Window owner, int groupId, String groupName, boolean adminsOnly) {
         super(owner,
                 adminsOnly ? "Admin của nhóm" : "Thành viên nhóm",
                 "Nhóm: " + groupName);
@@ -27,6 +38,7 @@ public class GroupMembersDialog extends BaseDialog {
         table = new BaseTablePanel("", new String[]{"Tên đăng nhập", "Họ tên", "Vai trò", "Ngày tham gia"});
         table.setSearchPlaceholder("Tìm theo tên");
         table.setSearchColumns(0, 1);
+        table.getSorter().setComparator(1, Collator.getInstance(Locale.forLanguageTag("vi-VN")));  // họ tên tiếng Việt
         table.addSortOption("Tên (A-Z)", 1, SortOrder.ASCENDING);
         table.addSortOption("Mới tham gia", 3, SortOrder.DESCENDING);
         table.setBorder(BorderFactory.createEmptyBorder());   // dialog đã có lề
@@ -34,25 +46,23 @@ public class GroupMembersDialog extends BaseDialog {
         table.setColumnWidth(1, 200);
         table.setPreferredSize(new Dimension(640, 380));
 
-        loadMockData(adminsOnly);
-
         setContent(table);
         setViewOnly();
         finish();
+
+        loadData(groupId, adminsOnly);
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1. */
-    private void loadMockData(boolean adminsOnly) {
-        Object[][] rows = {
-                {"taitp", "Trần Phước Tài", "Admin", "2026-11-16"},
-                {"khangndh", "Nguyễn Đặng Hoàng Khang", "Thành viên", "2026-11-16"},
-                {"nhanntt", "Nguyễn Trần Trung Nhân", "Thành viên", "2026-11-16"},
-        };
-        for (Object[] r : rows) {
-            if (!adminsOnly || "Admin".equals(r[2])) {
-                table.addRow(r);
+    /** Tải thành viên ở luồng nền; dialog hiện ngay, bảng có dữ liệu khi truy vấn xong. */
+    private void loadData(int groupId, boolean adminsOnly) {
+        Async.run(() -> groupService.listMembers(groupId, adminsOnly), list -> {
+            List<Object[]> rows = new ArrayList<>();
+            for (GroupMember m : list) {
+                rows.add(new Object[]{m.getUsername(), m.getFullName(),
+                        m.isAdmin() ? "Admin" : "Thành viên", m.getJoinedAt().format(DATE)});
             }
-        }
+            table.setRows(rows);
+        });
     }
 
     public BaseTablePanel getTablePanel() { return table; }
