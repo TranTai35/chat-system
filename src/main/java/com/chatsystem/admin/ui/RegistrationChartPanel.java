@@ -1,25 +1,50 @@
 package com.chatsystem.admin.ui;
 
+import com.chatsystem.common.ui.Async;
+import com.chatsystem.service.StatsService;
+
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+
 /**
  * Admin 6. Biểu đồ số lượng người đăng ký mới theo năm.
- * Chọn năm, trục hoành là tháng, trục tung là số người đăng ký mới.
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
- *
- * Đối chiếu CSDL (script/create_db.sql): đếm theo users.created_at.
- * Phiên bản 2 dự kiến truy vấn (kết quả đổ vào setMonthlyData, tháng thiếu = 0):
- *   SELECT MONTH(created_at) AS thang, COUNT(*) AS so_luong FROM users
- *   WHERE role = 'USER' AND YEAR(created_at) = ?   -- năm chọn ở yearBox
- *   GROUP BY MONTH(created_at);
+ * Chọn năm rồi bấm "Xem": trục hoành là tháng, trục tung là số người đăng ký mới (không tính admin).
+ * Danh sách năm lấy từ CSDL (các năm có người đăng ký), không gõ cứng.
+ * Dữ liệu lấy qua {@link StatsService#registrationYears()} và {@link StatsService#registrationsByMonth(int)}.
  */
 public class RegistrationChartPanel extends YearChartPanel {
 
+    private final StatsService statsService = new StatsService();
+
     public RegistrationChartPanel() {
         super("Biểu đồ đăng ký mới theo năm", "Số người đăng ký");
-        loadMockData();
+
+        getViewButton().addActionListener(e -> loadChart());
+        // Mỗi lần mở màn: lấy lại danh sách năm (giữ năm đang chọn nếu còn), rồi vẽ biểu đồ năm đó
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                Async.run(statsService::registrationYears, years -> {
+                    setYears(years);
+                    loadChart();
+                });
+            }
+        });
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1 (năm 2026, tới tháng 11, khớp script/sample_data.sql). */
-    private void loadMockData() {
-        setMonthlyData(2026, new int[]{1, 1, 1, 1, 1, 1, 1, 1, 5, 4, 3, 0});
+    /** Vẽ biểu đồ cho năm đang chọn ở ô Năm. */
+    private void loadChart() {
+        Integer year = getSelectedYear();
+        if (year == null) {
+            return;
+        }
+        getViewButton().setEnabled(false);
+        Async.run(() -> statsService.registrationsByMonth(year), months -> {
+            setMonthlyData(year, months);
+            getViewButton().setEnabled(true);
+        }, error -> {
+            getViewButton().setEnabled(true);
+            Async.showError(error);
+        });
     }
 }

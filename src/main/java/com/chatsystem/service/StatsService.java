@@ -1,8 +1,11 @@
 package com.chatsystem.service;
 
+import com.chatsystem.common.db.Db;
 import com.chatsystem.dao.AdminStatsDao;
+import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.LoginRecord;
 import com.chatsystem.model.SpamReport;
+import com.chatsystem.model.User;
 import com.chatsystem.model.UserStats;
 
 import java.time.LocalDate;
@@ -34,13 +37,15 @@ public class StatsService {
             DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
 
     private final AdminStatsDao dao;
+    private final UserDao userDao;
 
     public StatsService() {
-        this(new AdminStatsDao());
+        this(new AdminStatsDao(), new UserDao());
     }
 
-    public StatsService(AdminStatsDao dao) {
+    public StatsService(AdminStatsDao dao, UserDao userDao) {
         this.dao = dao;
+        this.userDao = userDao;
     }
 
     // ------------------------------------------------------------------ A2
@@ -60,30 +65,31 @@ public class StatsService {
     }
 
     /**
-     * Nút "Khoá tài khoản" của màn A4: đặt users.is_locked và đánh dấu các báo cáo về người này là đã xử lý.
+     * Nút "Khoá tài khoản" của màn A4: đặt users.is_locked (hàm dùng chung {@code UserDao.setLocked}) và đánh dấu
+     * các báo cáo về người này là đã xử lý, trong cùng một giao dịch. Sau đó người này không đăng nhập được.
      *
-     * @throws ServiceException tài khoản đã bị khoá sẵn, hoặc không khoá được (không tồn tại / là admin)
+     * @throws ServiceException chưa chọn báo cáo, tài khoản không còn, là admin, hoặc đã bị khoá sẵn
      */
     public void lockReportedUser(SpamReport report) {
         if (report == null) {
             throw new ServiceException("Vui lòng chọn một báo cáo.");
         }
-        if (report.isReportedLocked()) {
-            throw new ServiceException("Tài khoản " + report.getReportedUsername() + " đã bị khoá.");
-        }
-        if (!dao.lockReportedUser(report.getReportedId())) {
-            throw new ServiceException("Không khoá được tài khoản " + report.getReportedUsername() + ".");
-        }
+        // Đọc lại từ CSDL: trạng thái trên bảng có thể đã cũ (admin khác vừa khoá)
+        User u = userDao.findById(report.getReportedId())
+                .orElseThrow(() -> new ServiceException("Không tìm thấy tài khoản " + report.getReportedUsername() + "."));
+        UserService.checkCanLock(u, true);
+        Db.transaction(c -> {
+            userDao.setLocked(c, u.getId(), true);
+            dao.resolveReportsOf(c, u.getId());
+            return null;
+        });
     }
 
     // ------------------------------------------------------------------ A5, A6
 
-    /** Người dùng đăng ký mới trong khoảng ngày (bắt buộc nhập đủ Từ và Đến). */
+    /** Người dùng đăng ký mới trong khoảng ngày. Ô để trống = không giới hạn (để trống cả hai = tất cả). */
     public List<UserStats> listNewUsers(String from, String to, String keyword) {
         LocalDate[] range = parseRange(from, to);
-        if (range[0] == null || range[1] == null) {
-            throw new ServiceException("Vui lòng nhập đủ ngày Từ và Đến.");
-        }
         return dao.findNewUsers(range[0], range[1], keyword);
     }
 

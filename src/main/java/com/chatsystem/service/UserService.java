@@ -78,6 +78,29 @@ public class UserService {
         return getById(userId);
     }
 
+    /**
+     * Admin khoá hoặc mở khoá một tài khoản người dùng. Tài khoản bị khoá không đăng nhập được
+     * (xem {@link AuthService#login}). Dùng chung cho màn Báo cáo spam và dialog Khoá/Mở khoá.
+     *
+     * @throws ServiceException không tìm thấy tài khoản, tài khoản là admin, hoặc đã ở đúng trạng thái đó
+     */
+    public void setLocked(int userId, boolean locked) {
+        User u = getById(userId);
+        checkCanLock(u, locked);
+        userDao.setLocked(userId, locked);
+    }
+
+    /** Quy tắc khoá / mở khoá, tách riêng để StatsService dùng lại trong giao dịch của nó. */
+    static void checkCanLock(User u, boolean locked) {
+        if (u.getRole() == User.Role.ADMIN) {
+            throw new ServiceException("Không thể khoá hoặc mở khoá tài khoản quản trị.");
+        }
+        if (u.isLocked() == locked) {
+            throw new ServiceException("Tài khoản " + u.getUsername()
+                    + (locked ? " đã bị khoá." : " đang không bị khoá."));
+        }
+    }
+
     private static String trim(String s) {
         return s == null ? "" : s.trim();
     }

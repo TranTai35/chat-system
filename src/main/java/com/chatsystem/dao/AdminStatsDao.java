@@ -7,6 +7,7 @@ import com.chatsystem.model.LoginRecord;
 import com.chatsystem.model.SpamReport;
 import com.chatsystem.model.UserStats;
 
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -132,17 +133,12 @@ public class AdminStatsDao {
     }
 
     /**
-     * Khoá tài khoản người bị báo cáo và đánh dấu mọi báo cáo về người đó là đã xử lý.
-     * Chỉ khoá tài khoản USER (không khoá admin). Trả về true nếu có tài khoản được khoá.
+     * Đánh dấu mọi báo cáo đang chờ về một người là đã xử lý (gọi khi admin khoá người đó).
+     * Có tham số {@link Connection} để chạy chung giao dịch với {@code UserDao.setLocked}.
      */
-    public boolean lockReportedUser(int userId) {
-        return Db.transaction(c -> {
-            int locked = Db.update(c, "UPDATE users SET is_locked = TRUE WHERE id = ? AND role = 'USER'",
-                    ps -> ps.setInt(1, userId));
-            Db.update(c, "UPDATE spam_reports SET status = 'RESOLVED' WHERE reported_id = ? AND status = 'PENDING'",
-                    ps -> ps.setInt(1, userId));
-            return locked > 0;
-        });
+    public int resolveReportsOf(Connection c, int reportedId) throws SQLException {
+        return Db.update(c, "UPDATE spam_reports SET status = 'RESOLVED' WHERE reported_id = ? AND status = 'PENDING'",
+                ps -> ps.setInt(1, reportedId));
     }
 
     // ------------------------------------------------------------------ A5 Đăng ký mới, A6 biểu đồ
