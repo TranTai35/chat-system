@@ -78,6 +78,17 @@ public class UserDao {
                 ps -> ps.setInt(1, userId), rs -> 1).isPresent();
     }
 
+    /**
+     * Danh sách tài khoản người dùng (không gồm admin) cho màn quản lý của admin, mới đăng ký xếp trước.
+     * {@code locked} = null: tất cả; true: chỉ bị khoá; false: chỉ đang hoạt động.
+     */
+    public List<User> findForAdmin(Boolean locked) {
+        String sql = "SELECT " + COLUMNS + " FROM users WHERE role = 'USER'"
+                + (locked == null ? "" : " AND is_locked = ?")
+                + " ORDER BY created_at DESC, id DESC";
+        return Db.query(sql, locked == null ? null : ps -> ps.setBoolean(1, locked), UserDao::map);
+    }
+
     /** Tất cả tài khoản, mới đăng ký xếp trước. */
     public List<User> findAll() {
         return Db.query("SELECT " + COLUMNS + " FROM users ORDER BY created_at DESC, id DESC",
