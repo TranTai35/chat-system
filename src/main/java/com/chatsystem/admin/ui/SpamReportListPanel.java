@@ -1,16 +1,26 @@
 package com.chatsystem.admin.ui;
 
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
+import com.chatsystem.model.SpamReport;
+import com.chatsystem.service.StatsService;
 
 import javax.swing.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Admin 4. Danh sách báo cáo spam.
  * - Sắp xếp theo thời gian / tên đăng nhập
- * - Lọc theo khoảng thời gian, theo tên đăng nhập
- * - Khoá tài khoản người bị báo cáo
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
+ * - Lọc theo khoảng thời gian (ô Từ / Đến dạng yyyy-MM-dd, Enter hoặc rời ô để lọc), theo tên đăng nhập (ô tìm kiếm)
+ * - Khoá tài khoản người bị báo cáo (khoá thật, đăng nhập lại bị chặn)
+ * Dữ liệu lấy qua {@link StatsService} (không gọi DAO trực tiếp), tải lại mỗi lần mở màn.
  */
 public class SpamReportListPanel extends BaseTablePanel {
 
@@ -20,9 +30,19 @@ public class SpamReportListPanel extends BaseTablePanel {
     public static final int COL_REPORTER = 3;
     public static final int COL_STATUS = 4;
 
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private final StatsService statsService = new StatsService();
+
+    /** Báo cáo theo đúng thứ tự dòng trong model của bảng, để nút Khoá biết đang chọn ai. */
+    private final List<SpamReport> reports = new ArrayList<>();
+
     private final JTextField fromField;
     private final JTextField toField;
     private final JButton lockButton;
+
+    /** Khoảng ngày của lần tải gần nhất, để rời ô ngày mà không đổi gì thì không tải lại. */
+    private String loadedRange = null;
 
     public SpamReportListPanel() {
         super("Danh sách báo cáo spam", new String[]{
@@ -49,24 +69,79 @@ public class SpamReportListPanel extends BaseTablePanel {
         setColumnWidth(COL_REPORTER, 140);
         setColumnWidth(COL_STATUS, 150);
 
-        loadMockData();
+        // ----- Sự kiện -----
+        lockButton.addActionListener(e -> confirmLock());
+        fromField.addActionListener(e -> loadData());
+        toField.addActionListener(e -> loadData());
+        FocusAdapter reloadIfChanged = new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                if (!currentRange().equals(loadedRange)) {
+                    loadData();
+                }
+            }
+        };
+        fromField.addFocusListener(reloadIfChanged);
+        toField.addFocusListener(reloadIfChanged);
+        // Mỗi lần chọn màn này ở menu thì tải lại để thấy báo cáo mới
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                loadData();
+            }
+        });
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1. */
-    private void loadMockData() {
-        addRow("2026-11-17 09:20", "minhlq", "Lê Quang Minh", "lanpt", "Bị khoá");
-        addRow("2026-11-16 23:05", "trangnh", "Nguyễn Hà Trang", "huongvt", "Bị khoá");
-        addRow("2026-11-16 15:42", "ducnm", "Ngô Minh Đức", "baodq", "Hoạt động");
-        addRow("2026-11-14 20:11", "anhht", "Hoàng Tuấn Anh", "myltk", "Hoạt động");
-        addRow("2026-11-12 08:37", "minhlq", "Lê Quang Minh", "taitp", "Bị khoá");
-        addRow("2026-11-08 13:26", "phucvh", "Vũ Hoàng Phúc", "nhanntt", "Hoạt động");
-        addRow("2026-11-02 17:50", "baodq", "Đỗ Quốc Bảo", "khangndh", "Hoạt động");
-        addRow("2026-10-25 10:03", "trangnh", "Nguyễn Hà Trang", "lanpt", "Bị khoá");
-        addRow("2026-10-18 21:44", "ducnm", "Ngô Minh Đức", "phucvh", "Hoạt động");
-        addRow("2026-10-06 19:15", "minhlq", "Lê Quang Minh", "huongvt", "Bị khoá");
+    private String currentRange() {
+        return fromField.getText().trim() + "|" + toField.getText().trim();
     }
 
-    // Getter để gắn sự kiện ở Phiên bản 2
+    /** Tải danh sách ở luồng nền. Ngày sai dạng hoặc "Từ" sau "Đến": service báo lỗi, hiện hộp thoại. */
+    private void loadData() {
+        String from = fromField.getText();
+        String to = toField.getText();
+        loadedRange = currentRange();
+        Async.run(() -> statsService.listSpamReports(from, to, null), list -> {
+            reports.clear();
+            reports.addAll(list);
+            List<Object[]> rows = new ArrayList<>();
+            for (SpamReport r : list) {
+                rows.add(new Object[]{r.getCreatedAt().format(TIME), r.getReportedUsername(), r.getReportedFullName(),
+                        r.getReporterUsername(), r.isReportedLocked() ? "Bị khoá" : "Hoạt động"});
+            }
+            setRows(rows);
+        });
+    }
+
+    /** Nút "Khoá tài khoản": hỏi xác nhận rồi khoá người bị báo cáo ở dòng đang chọn. */
+    private void confirmLock() {
+        int row = getSelectedModelRow();
+        if (row < 0 || row >= reports.size()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một báo cáo.", "Thông báo",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        SpamReport report = reports.get(row);
+        ConfirmDialog dialog = ConfirmDialog.lock(SwingUtilities.getWindowAncestor(this), report.getReportedUsername());
+        dialog.getPrimaryButton().addActionListener(e -> {
+            dialog.dispose();
+            lockButton.setEnabled(false);
+            Async.run(() -> {
+                statsService.lockReportedUser(report);
+                return report.getReportedUsername();
+            }, username -> {
+                lockButton.setEnabled(true);
+                JOptionPane.showMessageDialog(this, "Đã khoá tài khoản " + username + ".", "Thông báo",
+                        JOptionPane.INFORMATION_MESSAGE);
+                loadData();
+            }, error -> {
+                lockButton.setEnabled(true);
+                Async.showError(error);
+            });
+        });
+        dialog.setVisible(true);
+    }
+
     public JTextField getFromField() { return fromField; }
     public JTextField getToField() { return toField; }
     public JButton getLockButton() { return lockButton; }

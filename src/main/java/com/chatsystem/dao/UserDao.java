@@ -131,6 +131,26 @@ public class UserDao {
         }) > 0;
     }
 
+    /**
+     * Khoá / mở khoá tài khoản (cột is_locked). Bản có {@link java.sql.Connection} để service gom vào
+     * một giao dịch (ví dụ khoá từ màn Báo cáo spam thì đánh dấu luôn các báo cáo đã xử lý).
+     * Trả về true nếu có tài khoản được cập nhật.
+     */
+    public boolean setLocked(java.sql.Connection c, int userId, boolean locked) throws SQLException {
+        return Db.update(c, "UPDATE users SET is_locked = ? WHERE id = ?", ps -> {
+            ps.setBoolean(1, locked);
+            ps.setInt(2, userId);
+        }) > 0;
+    }
+
+    /** Khoá / mở khoá tài khoản, không cần giao dịch (dialog Khoá/Mở khoá của Quản lý người dùng). */
+    public boolean setLocked(int userId, boolean locked) {
+        return Db.update("UPDATE users SET is_locked = ? WHERE id = ?", ps -> {
+            ps.setBoolean(1, locked);
+            ps.setInt(2, userId);
+        }) > 0;
+    }
+
     // ------------------------------------------------------------------ ánh xạ
 
     private static User map(ResultSet rs) throws SQLException {

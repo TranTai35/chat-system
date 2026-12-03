@@ -69,16 +69,20 @@ WHERE r.created_at >= :tu AND r.created_at < :den + INTERVAL 1 DAY
   AND ru.username LIKE CONCAT('%', :tu_khoa, '%')
 ORDER BY r.created_at DESC, r.id DESC;
 
--- Nút "Khoá tài khoản" (1 transaction)
-UPDATE users SET is_locked = TRUE WHERE id = :reported_id AND role = 'USER';
-UPDATE spam_reports SET status = 'RESOLVED' WHERE reported_id = :reported_id AND status = 'PENDING';
+-- Nút "Khoá tài khoản" (StatsService.lockReportedUser, 1 transaction)
+-- Kiểm tra trước ở service (UserService.checkCanLock): tài khoản còn tồn tại, không phải ADMIN, chưa bị khoá.
+UPDATE users SET is_locked = ? WHERE id = :reported_id;                                   -- UserDao.setLocked (dùng chung với dialog Khoá/Mở khoá)
+UPDATE spam_reports SET status = 'RESOLVED' WHERE reported_id = :reported_id AND status = 'PENDING';  -- AdminStatsDao.resolveReportsOf
 ```
+
+Hàm khoá dùng chung (issue #47): `UserDao.setLocked(userId, locked)` và `UserService.setLocked(userId, locked)`. Dialog Khoá/Mở khoá của màn Quản lý người dùng gọi `UserService.setLocked`, không cần viết lại SQL.
 
 | Thử với | Kết quả |
 | --- | --- |
 | Không lọc | 10 dòng (minhlq, trangnh đã bị khoá) |
 | Từ 2026-10-01, Đến 2026-11-30, tên đăng nhập `minh` | 3 dòng |
 | Khoá `ducnm` (id 10) | `users.is_locked = 1`, 2 báo cáo về ducnm chuyển RESOLVED; bấm khoá lần nữa thì báo "Tài khoản ducnm đã bị khoá." |
+| Đăng nhập bằng `ducnm` / `123456` sau khi khoá | Bị chặn: "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên." |
 
 ## A5. Người dùng đăng ký mới
 
@@ -90,6 +94,8 @@ ORDER BY u.created_at DESC, u.id DESC;
 
 | Thử với | Số dòng |
 | --- | --- |
+| Để trống cả 2 ô (mở màn lần đầu) | 21 |
+| Từ 2026-11-01, Đến 2026-11-14 | 3 (gồm phucvh đăng ký 2026-11-14 06:30: nhờ `< ngày_đến + 1 ngày`) |
 | Từ 2026-11-01, Đến 2026-11-30 | 3 |
 | Từ 2025-01-01, Đến 2026-12-31 | 21 (toàn bộ user, không tính admin) |
 
@@ -105,6 +111,7 @@ GROUP BY MONTH(created_at);
 ```
 
 Kết quả: năm `2026, 2025`. Năm 2026 theo tháng 1 → 12: `1, 1, 1, 1, 1, 1, 1, 1, 5, 4, 3, 0` (tháng không có ai đăng ký tự điền 0 trong Java).
+Năm 2025: `0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0` (hieult đăng ký 2025-11-20). Biểu đồ trên màn hình khớp với 2 câu đếm này (tổng năm 2026: 20).
 
 ## A7. Người dùng và số lượng bạn bè
 
