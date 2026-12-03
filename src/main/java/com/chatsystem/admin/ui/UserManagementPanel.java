@@ -1,17 +1,22 @@
 package com.chatsystem.admin.ui;
 
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
+import com.chatsystem.model.User;
+import com.chatsystem.service.AdminUserService;
 
 import javax.swing.*;
 import java.awt.Window;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Admin 1. Quản lý danh sách người dùng.
  * - Lọc theo tên / tên đăng nhập / trạng thái, sắp xếp theo tên / ngày tạo
  * - Thêm / cập nhật / xoá, khoá / mở khoá, cập nhật mật khẩu
  * - Xem lịch sử đăng nhập, danh sách bạn bè
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
+ * Danh sách lấy từ CSDL qua {@link AdminUserService}; các dialog thao tác sẽ nối ở bước sau.
  */
 public class UserManagementPanel extends BaseTablePanel {
 
@@ -25,6 +30,7 @@ public class UserManagementPanel extends BaseTablePanel {
     public static final int COL_STATUS = 6;
     public static final int COL_CREATED = 7;
 
+    private final AdminUserService userService = new AdminUserService();
     private final JComboBox<String> statusFilter;
     private final JButton addButton;
     private final JButton editButton;
@@ -69,24 +75,52 @@ public class UserManagementPanel extends BaseTablePanel {
         setColumnWidth(COL_STATUS, 90);
         setColumnWidth(COL_CREATED, 95);
 
-        loadMockData();
+        // Tiếng Việt sắp xếp đúng dấu
+        getSorter().setComparator(COL_FULLNAME,
+                java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi-VN")));
+
+        statusFilter.addActionListener(e -> loadData());
+        // Mỗi lần chọn màn này ở menu thì tải lại để thấy người dùng mới đăng ký
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentShown(java.awt.event.ComponentEvent e) {
+                loadData();
+            }
+        });
+        loadData();
         wireDialogs();
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1. */
-    private void loadMockData() {
-        addRow("taitp", "Trần Phước Tài", "227 Nguyễn Văn Cừ, Q5, TP.HCM", "2006-05-03", "Nam", "tai@example.com", "Hoạt động", "2026-09-01");
-        addRow("khangndh", "Nguyễn Đặng Hoàng Khang", "12 Lê Lợi, Q1, TP.HCM", "2006-02-14", "Nam", "khang@example.com", "Hoạt động", "2026-09-02");
-        addRow("nhanntt", "Nguyễn Trần Trung Nhân", "45 Võ Văn Tần, Q3, TP.HCM", "2006-08-21", "Nam", "nhan@example.com", "Hoạt động", "2026-09-02");
-        addRow("lanpt", "Phạm Thị Lan", "8 Trần Hưng Đạo, Q1, TP.HCM", "2005-11-30", "Nữ", "lan@example.com", "Hoạt động", "2026-09-15");
-        addRow("minhlq", "Lê Quang Minh", "90 Điện Biên Phủ, Bình Thạnh", "2004-07-09", "Nam", "minh@example.com", "Bị khoá", "2026-09-20");
-        addRow("huongvt", "Võ Thu Hương", "33 Phan Xích Long, Phú Nhuận", "2006-01-18", "Nữ", "huong@example.com", "Hoạt động", "2026-10-03");
-        addRow("baodq", "Đỗ Quốc Bảo", "102 Cách Mạng Tháng 8, Q10", "2005-04-25", "Nam", "bao@example.com", "Hoạt động", "2026-10-11");
-        addRow("trangnh", "Nguyễn Hà Trang", "5 Hoàng Văn Thụ, Tân Bình", "2006-12-02", "Nữ", "trang@example.com", "Bị khoá", "2026-10-18");
-        addRow("ducnm", "Ngô Minh Đức", "71 Nguyễn Thị Minh Khai, Q3", "2005-03-12", "Nam", "duc@example.com", "Hoạt động", "2026-10-29");
-        addRow("anhht", "Hoàng Tuấn Anh", "16 Lý Thường Kiệt, Q11", "2006-06-06", "Nam", "anh@example.com", "Hoạt động", "2026-11-05");
-        addRow("myltk", "Lê Thị Kiều My", "28 Nguyễn Trãi, Q5", "2006-09-27", "Nữ", "my@example.com", "Hoạt động", "2026-11-10");
-        addRow("phucvh", "Vũ Hoàng Phúc", "64 Pasteur, Q1", "2004-10-15", "Nam", "phuc@example.com", "Hoạt động", "2026-11-14");
+    /** Tải danh sách từ CSDL ở luồng nền theo bộ lọc trạng thái. */
+    private void loadData() {
+        AdminUserService.StatusFilter filter = switch (statusFilter.getSelectedIndex()) {
+            case 1 -> AdminUserService.StatusFilter.ACTIVE;
+            case 2 -> AdminUserService.StatusFilter.LOCKED;
+            default -> AdminUserService.StatusFilter.ALL;
+        };
+        Async.run(() -> userService.listUsers(filter), users -> {
+            List<Object[]> rows = new ArrayList<>();
+            for (User u : users) {
+                rows.add(new Object[]{u.getUsername(), u.getFullName(),
+                        u.getAddress() == null ? "" : u.getAddress(),
+                        u.getDob() == null ? "" : u.getDob().toString(),
+                        genderText(u.getGender()), u.getEmail(),
+                        u.isLocked() ? "Bị khoá" : "Hoạt động",
+                        u.getCreatedAt().toLocalDate().toString()});
+            }
+            setRows(rows);
+        });
+    }
+
+    private static String genderText(User.Gender g) {
+        if (g == null) {
+            return "";
+        }
+        return switch (g) {
+            case MALE -> "Nam";
+            case FEMALE -> "Nữ";
+            case OTHER -> "Khác";
+        };
     }
 
     /**
