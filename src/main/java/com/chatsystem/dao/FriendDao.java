@@ -48,6 +48,16 @@ public class FriendDao {
                 FriendDao::mapUser);
     }
 
+    /** Bạn bè đang online của một người (điều kiện chung {@link UserDao#onlineSql(String)}), xếp theo họ tên. */
+    public List<User> findOnlineFriends(int userId) {
+        return Db.query(
+                "SELECT " + USER_COLUMNS + " FROM friendships f JOIN users u ON u.id = f.friend_id "
+                        + "WHERE f.user_id = ? AND " + UserDao.onlineSql("u") + " "
+                        + "ORDER BY u.full_name, u.username",
+                ps -> ps.setInt(1, userId),
+                FriendDao::mapUser);
+    }
+
     /** Lời mời đang chờ gửi tới {@code receiverId}, mới nhất trước. */
     public List<FriendRequest> findIncomingRequests(int receiverId) {
         return Db.query(
