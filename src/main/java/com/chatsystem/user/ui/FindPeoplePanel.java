@@ -1,7 +1,9 @@
 package com.chatsystem.user.ui;
 
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
+import com.chatsystem.service.FriendService;
 
 import javax.swing.*;
 
@@ -49,6 +51,7 @@ public class FindPeoplePanel extends BaseTablePanel {
 
         loadMockData();
         wireReportDialog();
+        wireAddFriend();
     }
 
     /** Thêm 1 người vào kết quả tìm. */
@@ -74,6 +77,24 @@ public class FindPeoplePanel extends BaseTablePanel {
             new ReportSpamDialog(SwingUtilities.getWindowAncestor(this),
                     String.valueOf(getModel().getValueAt(row, COL_USERNAME)),
                     String.valueOf(getModel().getValueAt(row, COL_FULLNAME))).setVisible(true);
+        });
+    }
+
+    /** "+ Kết bạn": gửi lời mời tới người ở dòng đang chọn qua FriendService (lỗi hiện thành hộp thoại). */
+    private void wireAddFriend() {
+        FriendService friendService = new FriendService();
+        addFriendButton.addActionListener(e -> {
+            int row = getSelectedModelRow();
+            if (row < 0) {
+                JOptionPane.showMessageDialog(this, "Vui lòng chọn một người trong danh sách.");
+                return;
+            }
+            String username = String.valueOf(getModel().getValueAt(row, COL_USERNAME));
+            Async.run(() -> friendService.sendRequest(username), receiver -> {
+                getModel().setValueAt(REQUEST_SENT, row, COL_RELATION);
+                JOptionPane.showMessageDialog(this, "Đã gửi lời mời kết bạn tới " + receiver.getFullName() + ".",
+                        "Kết bạn", JOptionPane.INFORMATION_MESSAGE);
+            });
         });
     }
 
