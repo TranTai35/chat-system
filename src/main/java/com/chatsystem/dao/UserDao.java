@@ -33,8 +33,8 @@ public class UserDao {
      */
     public static String onlineSql(String alias) {
         String p = alias == null || alias.isEmpty() ? "" : alias + ".";
-        return "(" + p + "is_online = 1 AND " + p + "last_seen >= NOW(3) - INTERVAL "
-                + ONLINE_TIMEOUT_MINUTES + " MINUTE)";
+        return "(" + p + "is_online AND " + p + "last_seen >= LOCALTIMESTAMP - INTERVAL '"
+                + ONLINE_TIMEOUT_MINUTES + " minutes')";
     }
 
     /** Danh sách cột dùng chung cho mọi câu SELECT, để {@link #map} luôn khớp. Cột online đã tính theo last_seen. */
@@ -72,7 +72,7 @@ public class UserDao {
                 }, rs -> 1).isPresent();
     }
 
-    /** Người này có đang online không (is_online = 1 và có tín hiệu trong {@value #ONLINE_TIMEOUT_MINUTES} phút). */
+    /** Người này có đang online không (is_online = true và có tín hiệu trong {@value #ONLINE_TIMEOUT_MINUTES} phút). */
     public boolean isOnline(int userId) {
         return Db.queryOne("SELECT 1 FROM users WHERE id = ? AND " + onlineSql(null),
                 ps -> ps.setInt(1, userId), rs -> 1).isPresent();

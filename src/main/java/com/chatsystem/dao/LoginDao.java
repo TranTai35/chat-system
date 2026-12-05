@@ -24,16 +24,17 @@ public class LoginDao {
      */
     public int closeStaleSessions(Connection c, int userId) throws SQLException {
         return Db.update(c,
-                "UPDATE app_sessions s JOIN users u ON u.id = s.user_id "
-                        + "SET s.closed_at = GREATEST(s.opened_at, COALESCE(u.last_seen, s.opened_at)) "
-                        + "WHERE s.user_id = ? AND s.closed_at IS NULL",
+                "UPDATE app_sessions s "
+                        + "SET closed_at = GREATEST(s.opened_at, COALESCE(u.last_seen, s.opened_at)) "
+                        + "FROM users u "
+                        + "WHERE u.id = s.user_id AND s.user_id = ? AND s.closed_at IS NULL",
                 ps -> ps.setInt(1, userId));
     }
 
     /** Lúc đăng xuất / đóng ứng dụng: đóng các lượt đang mở tại giờ hiện tại. */
     public int closeOpenSessions(Connection c, int userId) throws SQLException {
         return Db.update(c,
-                "UPDATE app_sessions SET closed_at = GREATEST(opened_at, NOW()) "
+                "UPDATE app_sessions SET closed_at = GREATEST(opened_at, LOCALTIMESTAMP) "
                         + "WHERE user_id = ? AND closed_at IS NULL",
                 ps -> ps.setInt(1, userId));
     }
@@ -45,7 +46,7 @@ public class LoginDao {
 
     /** Đặt cờ online và ghi tín hiệu "còn sống" = bây giờ (cả khi đăng nhập lẫn đăng xuất). */
     public void setOnline(Connection c, int userId, boolean online) throws SQLException {
-        Db.update(c, "UPDATE users SET is_online = ?, last_seen = NOW(3) WHERE id = ?", ps -> {
+        Db.update(c, "UPDATE users SET is_online = ?, last_seen = LOCALTIMESTAMP(3) WHERE id = ?", ps -> {
             ps.setBoolean(1, online);
             ps.setInt(2, userId);
         });
@@ -53,12 +54,12 @@ public class LoginDao {
 
     /**
      * Tín hiệu "còn sống", gọi mỗi 30 giây khi ứng dụng đang mở. Chỉ cập nhật khi người này vẫn đang
-     * đăng nhập (is_online = 1), để một tín hiệu đến muộn sau khi đăng xuất không làm họ online lại.
+     * đăng nhập (is_online = true), để một tín hiệu đến muộn sau khi đăng xuất không làm họ online lại.
      *
      * @return false nếu không có dòng nào được cập nhật (đã đăng xuất ở nơi khác)
      */
     public boolean touchLastSeen(int userId) {
-        return Db.update("UPDATE users SET last_seen = NOW(3) WHERE id = ? AND is_online = 1",
+        return Db.update("UPDATE users SET last_seen = LOCALTIMESTAMP(3) WHERE id = ? AND is_online",
                 ps -> ps.setInt(1, userId)) > 0;
     }
 }

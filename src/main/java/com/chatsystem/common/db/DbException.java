@@ -10,7 +10,8 @@ import java.sql.SQLException;
 public class DbException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
-    private static final int MYSQL_DUPLICATE_ENTRY = 1062;
+    /** Mã lỗi chuẩn (SQLSTATE) của PostgreSQL khi vi phạm UNIQUE. */
+    private static final String UNIQUE_VIOLATION = "23505";
 
     public DbException(String message, Throwable cause) {
         super(message, cause);
@@ -18,6 +19,6 @@ public class DbException extends RuntimeException {
 
     /** Vi phạm UNIQUE (trùng tên đăng nhập, trùng email, trùng chat riêng...). */
     public boolean isDuplicateKey() {
-        return getCause() instanceof SQLException e && e.getErrorCode() == MYSQL_DUPLICATE_ENTRY;
+        return getCause() instanceof SQLException e && UNIQUE_VIOLATION.equals(e.getSQLState());
     }
 }

@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * Đọc cấu hình ứng dụng (kết nối MySQL, SMTP, LLM) từ file {@code config.properties}.
+ * Đọc cấu hình ứng dụng (kết nối CSDL, SMTP, LLM) từ file {@code config.properties}.
  *
  * <p>Tìm file theo thứ tự (lấy chỗ đầu tiên có file):
  * <ol>
