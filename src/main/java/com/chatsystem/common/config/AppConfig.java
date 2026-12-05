@@ -1,5 +1,6 @@
 package com.chatsystem.common.config;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -85,7 +86,14 @@ public final class AppConfig {
         if (!Files.isRegularFile(file)) {
             return;
         }
-        try (Reader reader = new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8)) {
+        try (Reader reader = new BufferedReader(
+                new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8))) {
+            // Nhiều trình soạn thảo trên Windows thêm ký tự BOM vào đầu file UTF-8; nếu giữ lại,
+            // nó dính vào tên khoá đầu tiên và khoá đó bị bỏ qua. Bỏ nó đi trước khi đọc.
+            reader.mark(1);
+            if (reader.read() != '\uFEFF') {
+                reader.reset();
+            }
             PROPS.load(reader);
             LOADED.add(file);
         } catch (IOException e) {
