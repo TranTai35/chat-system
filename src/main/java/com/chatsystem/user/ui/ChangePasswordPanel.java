@@ -6,6 +6,7 @@ import com.chatsystem.common.ui.FormPanel;
 import com.chatsystem.common.ui.Theme;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.service.AuthService;
+import com.chatsystem.service.Services;
 import com.chatsystem.service.ServiceException;
 
 import javax.swing.*;
@@ -20,7 +21,7 @@ public class ChangePasswordPanel extends JPanel {
 
     private static final int FORM_WIDTH = 420;
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService = Services.auth();
 
     private final JPasswordField currentField;
     private final JPasswordField newField;

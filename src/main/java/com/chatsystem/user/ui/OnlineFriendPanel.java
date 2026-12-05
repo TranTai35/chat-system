@@ -6,6 +6,7 @@ import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
 import com.chatsystem.service.FriendService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.event.ComponentAdapter;
@@ -31,7 +32,7 @@ public class OnlineFriendPanel extends BaseTablePanel {
     public static final int COL_USERNAME = 1;
     public static final int COL_FULLNAME = 2;
 
-    private final FriendService friendService = new FriendService();
+    private final FriendService friendService = Services.friend();
 
     private final JButton createGroupButton;
     private final JButton chatButton;

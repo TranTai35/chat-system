@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.LoginRecord;
 import com.chatsystem.service.StatsService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.event.ComponentAdapter;
@@ -32,7 +33,7 @@ public class LoginListPanel extends BaseTablePanel {
     /** Thời gian dạng yyyy-MM-dd HH:mm: sắp xếp theo chuỗi cũng đúng thứ tự thời gian. */
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private final StatsService statsService = new StatsService();
+    private final StatsService statsService = Services.stats();
 
     private final JTextField fromField;
     private final JTextField toField;

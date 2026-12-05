@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.BaseDialog;
 import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.model.GroupMember;
 import com.chatsystem.service.GroupService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.*;
@@ -26,7 +27,7 @@ public class GroupMembersDialog extends BaseDialog {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    private final GroupService groupService = new GroupService();
+    private final GroupService groupService = Services.group();
     private final BaseTablePanel table;
 
     public GroupMembersDialog(Window owner, int groupId, String groupName, boolean adminsOnly) {

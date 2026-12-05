@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.SpamReport;
 import com.chatsystem.service.StatsService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.event.ComponentAdapter;
@@ -32,7 +33,7 @@ public class SpamReportListPanel extends BaseTablePanel {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private final StatsService statsService = new StatsService();
+    private final StatsService statsService = Services.stats();
 
     /** Báo cáo theo đúng thứ tự dòng trong model của bảng, để nút Khoá biết đang chọn ai. */
     private final List<SpamReport> reports = new ArrayList<>();

@@ -6,6 +6,7 @@ import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.FriendRequest;
 import com.chatsystem.service.FriendService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.event.ComponentAdapter;
@@ -31,7 +32,7 @@ public class FriendRequestPanel extends BaseTablePanel {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private final FriendService friendService = new FriendService();
+    private final FriendService friendService = Services.friend();
 
     private final JButton rejectButton;
     private final JButton acceptButton;

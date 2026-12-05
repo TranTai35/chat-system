@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.SidebarMenu;
 import com.chatsystem.common.ui.Theme;
 import com.chatsystem.service.AuthService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.*;
@@ -18,7 +19,7 @@ import java.awt.event.WindowEvent;
  */
 public class UserMainFrame extends JFrame {
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService = Services.auth();
 
     /** Gửi tín hiệu "còn sống" định kỳ để bạn bè thấy mình online; dừng khi đăng xuất. */
     private final Timer heartbeatTimer = new Timer(AuthService.HEARTBEAT_SECONDS * 1000, e -> sendHeartbeat());

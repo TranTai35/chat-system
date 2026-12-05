@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.Theme;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
 import com.chatsystem.service.AuthService;
+import com.chatsystem.service.Services;
 import com.chatsystem.service.ServiceException;
 
 import javax.swing.*;
@@ -18,7 +19,7 @@ import java.time.format.DateTimeParseException;
  */
 public class RegisterFrame extends AuthFrame {
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService = Services.auth();
 
     private final JTextField usernameField;
     private final JTextField fullNameField;
