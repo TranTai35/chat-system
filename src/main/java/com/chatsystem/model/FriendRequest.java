@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một lời mời kết bạn đang chờ (bảng {@code friend_requests}), kèm thông tin người gửi để hiện lên bảng. */
-public class FriendRequest {
+public class FriendRequest implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private User sender;
     private int receiverId;

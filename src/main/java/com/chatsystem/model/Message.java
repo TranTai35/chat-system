@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một dòng của bảng {@code messages}. Tin của nhóm mã hoá thì {@code content} là bản mã (Base64). */
-public class Message {
+public class Message implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private long id;
     private int conversationId;

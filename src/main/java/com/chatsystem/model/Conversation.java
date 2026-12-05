@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một dòng của bảng {@code conversations}: chat riêng (PRIVATE) hoặc nhóm (GROUP). */
-public class Conversation {
+public class Conversation implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     public enum Type { PRIVATE, GROUP }
 

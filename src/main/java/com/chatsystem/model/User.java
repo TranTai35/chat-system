@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /** Một dòng của bảng {@code users} (cả người dùng thường và admin). */
-public class User {
+public class User implements java.io.Serializable, Cloneable {
+
+    private static final long serialVersionUID = 1L;
 
     public enum Role { USER, ADMIN }
 
@@ -25,6 +27,19 @@ public class User {
     private String publicKey;
     private String privateKeyEnc;
     private LocalDateTime createdAt;
+
+    /**
+     * Bản sao dùng để gửi xuống ứng dụng: bỏ mật khẩu băm, ứng dụng không bao giờ cần đến.
+     */
+    public User withoutSecrets() {
+        try {
+            User copy = (User) super.clone();
+            copy.passwordHash = null;
+            return copy;
+        } catch (CloneNotSupportedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }

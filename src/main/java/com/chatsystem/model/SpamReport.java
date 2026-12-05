@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một báo cáo spam kèm thông tin người bị báo cáo và người báo cáo, dùng cho màn A4. */
-public class SpamReport {
+public class SpamReport implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     public enum Status { PENDING, RESOLVED }
 

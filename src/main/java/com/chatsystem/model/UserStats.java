@@ -10,7 +10,9 @@ import java.time.LocalDateTime;
  * </ul>
  * Màn nào không dùng số liệu nào thì số đó bằng 0.
  */
-public class UserStats {
+public class UserStats implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private int userId;
     private String username;

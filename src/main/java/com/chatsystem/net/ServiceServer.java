@@ -1,0 +1,250 @@
+package com.chatsystem.net;
+
+import com.chatsystem.common.Session;
+import com.chatsystem.model.User;
+import com.chatsystem.service.AuthService;
+import com.chatsystem.service.ServiceException;
+
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * Server socket thuần Java: nhận kết nối, mỗi kết nối một luồng, đọc {@link Request}, gọi đúng hàm
+ * của service thật rồi trả {@link Response}. Không phụ thuộc Spring, nên chạy và thử được riêng.
+ *
+ * <p>Mỗi kết nối nhớ người đang đăng nhập của nó: sau khi {@code AuthService.login} thành công thì gắn
+ * người đó vào kết nối, các lời gọi sau chạy với {@link Session#runAs} theo người đó. Còn kết nối = còn online:
+ * kết nối đứt thì người dùng coi như offline (xem {@link ConnectionListener}).
+ */
+public final class ServiceServer implements AutoCloseable {
+
+    private static final Logger LOG = Logger.getLogger(ServiceServer.class.getName());
+
+    /** Nghe khi người dùng vào/ra (đăng nhập, đăng xuất, mất kết nối) để cập nhật trạng thái online. */
+    public interface ConnectionListener {
+        default void userConnected(int userId) { }
+
+        default void userDisconnected(int userId) { }
+    }
+
+    private final Map<String, Object> services = new ConcurrentHashMap<>();
+    private final Map<Integer, CopyOnWriteArrayList<Connection>> byUser = new ConcurrentHashMap<>();
+    private final ConnectionListener listener;
+    private final ServerSocket serverSocket;
+    private volatile boolean running = true;
+
+    public ServiceServer(int port, ConnectionListener listener) throws IOException {
+        this.serverSocket = new ServerSocket(port);
+        this.listener = listener == null ? new ConnectionListener() { } : listener;
+    }
+
+    public <T> ServiceServer register(Class<T> serviceInterface, T implementation) {
+        services.put(serviceInterface.getName(), implementation);
+        return this;
+    }
+
+    public int port() {
+        return serverSocket.getLocalPort();
+    }
+
+    /** Bắt đầu nhận kết nối ở một luồng nền. */
+    public void start() {
+        Thread acceptor = new Thread(this::acceptLoop, "service-server-accept");
+        acceptor.setDaemon(false);
+        acceptor.start();
+    }
+
+    /** Người này đang có kết nối (tức đang online) không. */
+    public boolean isOnline(int userId) {
+        CopyOnWriteArrayList<Connection> list = byUser.get(userId);
+        return list != null && !list.isEmpty();
+    }
+
+    /** Đẩy một sự kiện xuống mọi kết nối của người này. Trả về false nếu họ đang offline. */
+    public boolean push(int userId, PushEvent event) {
+        CopyOnWriteArrayList<Connection> list = byUser.get(userId);
+        if (list == null || list.isEmpty()) {
+            return false;
+        }
+        for (Connection c : list) {
+            c.send(event);
+        }
+        return true;
+    }
+
+    private void acceptLoop() {
+        while (running) {
+            try {
+                Socket socket = serverSocket.accept();
+                Thread t = new Thread(() -> new Connection(socket).run(), "service-client-" + socket.getRemoteSocketAddress());
+                t.setDaemon(true);
+                t.start();
+            } catch (SocketException e) {
+                if (running) {
+                    LOG.log(Level.WARNING, "Lỗi nhận kết nối", e);
+                }
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Lỗi nhận kết nối", e);
+            }
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        running = false;
+        serverSocket.close();
+    }
+
+    private final class Connection {
+        private final Socket socket;
+        private ObjectOutputStream out;
+        private volatile User user;
+
+        Connection(Socket socket) {
+            this.socket = socket;
+        }
+
+        void run() {
+            try (socket) {
+                socket.setTcpNoDelay(true);
+                socket.setKeepAlive(true);
+                out = Wire.out(socket.getOutputStream());
+                ObjectInputStream in = Wire.in(socket.getInputStream());
+                while (running) {
+                    Object message = in.readObject();
+                    if (message instanceof Request request) {
+                        send(handle(request));
+                    }
+                }
+            } catch (EOFException | SocketException e) {
+                // ứng dụng đóng bình thường hoặc mất mạng
+            } catch (IOException | ClassNotFoundException | RuntimeException e) {
+                LOG.log(Level.WARNING, "Kết nối bị ngắt vì gói tin không hợp lệ: " + e, e);
+            } finally {
+                detach();
+            }
+        }
+
+        synchronized void send(Object message) {
+            try {
+                out.writeObject(message);
+                out.flush();
+                out.reset();
+            } catch (IOException e) {
+                try {
+                    socket.close();
+                } catch (IOException ignored) {
+                    // đã đóng
+                }
+            }
+        }
+
+        private Response handle(Request request) {
+            Object impl = services.get(request.service());
+            if (impl == null) {
+                return Response.error(request.id(), Response.ErrorKind.INTERNAL, "Dịch vụ không tồn tại.");
+            }
+            Method method = find(request);
+            if (method == null) {
+                return Response.error(request.id(), Response.ErrorKind.INTERNAL, "Chức năng không tồn tại.");
+            }
+            try {
+                Object result = Session.runAs(user, () -> method.invoke(impl, request.args()));
+                result = afterCall(request, result);
+                if (result instanceof Optional<?> optional) {
+                    result = OptionalValue.of(optional);
+                }
+                return Response.ok(request.id(), result);
+            } catch (InvocationTargetException e) {
+                return fail(request, e.getCause());
+            } catch (Exception e) {
+                return fail(request, e);
+            }
+        }
+
+        private Response fail(Request request, Throwable cause) {
+            if (cause instanceof ServiceException) {
+                return Response.error(request.id(), Response.ErrorKind.SERVICE, cause.getMessage());
+            }
+            LOG.log(Level.SEVERE, "Lỗi khi xử lý " + request.service() + "." + request.method(), cause);
+            String message = cause instanceof com.chatsystem.common.db.DbException
+                    ? cause.getMessage() : "Máy chủ gặp sự cố. Vui lòng thử lại sau.";
+            return Response.error(request.id(), Response.ErrorKind.INTERNAL, message);
+        }
+
+        /** Gắn/gỡ người dùng của kết nối khi đăng nhập/đăng xuất; không gửi mật khẩu băm xuống ứng dụng. */
+        private Object afterCall(Request request, Object result) {
+            if (!AuthService.class.getName().equals(request.service())) {
+                return result;
+            }
+            if ("login".equals(request.method()) && result instanceof User u) {
+                attach(u);
+                return u.withoutSecrets();
+            }
+            if ("register".equals(request.method()) && result instanceof User u) {
+                return u.withoutSecrets();
+            }
+            if ("logout".equals(request.method())) {
+                detach();
+            }
+            return result;
+        }
+
+        private void attach(User u) {
+            detach();
+            user = u;
+            byUser.computeIfAbsent(u.getId(), k -> new CopyOnWriteArrayList<>()).add(this);
+            listener.userConnected(u.getId());
+        }
+
+        private void detach() {
+            User u = user;
+            if (u == null) {
+                return;
+            }
+            user = null;
+            CopyOnWriteArrayList<Connection> list = byUser.get(u.getId());
+            if (list != null) {
+                list.remove(this);
+                if (list.isEmpty()) {
+                    byUser.remove(u.getId());
+                    listener.userDisconnected(u.getId());
+                }
+            }
+        }
+
+        private Method find(Request request) {
+            try {
+                Class<?> type = Class.forName(request.service());
+                for (Method m : type.getMethods()) {
+                    if (m.getName().equals(request.method())
+                            && Arrays.equals(typeNames(m), request.paramTypes())
+                            && m.getParameterCount() == request.args().length) {
+                        return m;
+                    }
+                }
+            } catch (ClassNotFoundException ignored) {
+                // trả null bên dưới
+            }
+            return null;
+        }
+
+        private String[] typeNames(Method m) {
+            return Arrays.stream(m.getParameterTypes()).map(Class::getName).toArray(String[]::new);
+        }
+    }
+}

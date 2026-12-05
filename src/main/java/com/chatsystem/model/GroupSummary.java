@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một nhóm chat kèm số thành viên và số admin, dùng cho màn A3 Danh sách nhóm chat. */
-public class GroupSummary {
+public class GroupSummary implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private int id;
     private String name;

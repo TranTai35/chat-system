@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một thành viên của nhóm (bảng {@code conversation_members} JOIN {@code users}). */
-public class GroupMember {
+public class GroupMember implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     public enum Role { ADMIN, MEMBER }
 

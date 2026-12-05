@@ -3,7 +3,9 @@ package com.chatsystem.model;
 import java.time.LocalDateTime;
 
 /** Một lượt đăng nhập (bảng {@code login_history} JOIN {@code users}), dùng cho màn A2 Danh sách đăng nhập. */
-public class LoginRecord {
+public class LoginRecord implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private long id;
     private int userId;
