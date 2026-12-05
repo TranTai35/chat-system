@@ -4,6 +4,7 @@ import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.model.GroupSummary;
 import com.chatsystem.service.GroupService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.event.ComponentAdapter;
@@ -30,7 +31,7 @@ public class GroupListPanel extends BaseTablePanel {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    private final GroupService groupService = new GroupService();
+    private final GroupService groupService = Services.group();
 
     /** id nhóm theo đúng thứ tự dòng trong model của bảng (bảng chỉ hiện tên, không hiện id). */
     private final List<Integer> groupIds = new ArrayList<>();

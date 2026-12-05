@@ -6,6 +6,7 @@ import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
 import com.chatsystem.service.FriendService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.event.ComponentAdapter;
@@ -33,7 +34,7 @@ public class FriendListPanel extends BaseTablePanel {
     public static final String OFFLINE = StatusCellRenderer.OFFLINE;
     private static final String ALL = "Tất cả";
 
-    private final FriendService friendService = new FriendService();
+    private final FriendService friendService = Services.friend();
 
     private final JComboBox<String> statusFilter;
     private final JButton chatButton;

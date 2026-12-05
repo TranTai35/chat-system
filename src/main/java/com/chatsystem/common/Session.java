@@ -11,6 +11,13 @@ public final class Session {
 
     private static volatile User current;
 
+    /**
+     * Người đang đăng nhập theo từng luồng. Chỉ server dùng: mỗi kết nối socket là một người khác nhau,
+     * nên server đặt người của kết nối đó cho luồng đang xử lý yêu cầu (xem {@link #runAs}).
+     * Ứng dụng người dùng và admin không dùng, vẫn đọc {@link #current}.
+     */
+    private static final ThreadLocal<User> PER_THREAD = new ThreadLocal<>();
+
     private Session() {
     }
 
@@ -25,17 +32,36 @@ public final class Session {
     }
 
     public static boolean isLoggedIn() {
-        return current != null;
+        return currentUser() != null;
     }
 
     /** Người dùng đang đăng nhập, hoặc {@code null} nếu chưa đăng nhập. */
     public static User currentUser() {
-        return current;
+        User u = PER_THREAD.get();
+        return u != null ? u : current;
+    }
+
+    /**
+     * Chạy {@code work} với {@code user} là người đang đăng nhập của riêng luồng này (xong thì trả lại như cũ).
+     * {@code user} = null nghĩa là luồng này chưa ai đăng nhập.
+     */
+    public static <T> T runAs(User user, java.util.concurrent.Callable<T> work) throws Exception {
+        User before = PER_THREAD.get();
+        PER_THREAD.set(user);
+        try {
+            return work.call();
+        } finally {
+            if (before == null) {
+                PER_THREAD.remove();
+            } else {
+                PER_THREAD.set(before);
+            }
+        }
     }
 
     /** Id người dùng hiện tại; ném lỗi nếu chưa đăng nhập (lỗi lập trình, không phải lỗi của người dùng). */
     public static int currentUserId() {
-        User u = current;
+        User u = currentUser();
         if (u == null) {
             throw new IllegalStateException("Chưa đăng nhập");
         }

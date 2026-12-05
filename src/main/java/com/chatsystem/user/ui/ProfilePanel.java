@@ -7,6 +7,7 @@ import com.chatsystem.common.ui.Theme;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
 import com.chatsystem.service.ServiceException;
+import com.chatsystem.service.Services;
 import com.chatsystem.service.UserService;
 
 import javax.swing.*;
@@ -23,7 +24,7 @@ public class ProfilePanel extends JPanel {
 
     private static final int FORM_WIDTH = 520;
 
-    private final UserService userService = new UserService();
+    private final UserService userService = Services.user();
 
     private final JTextField usernameField;
     private final JTextField fullNameField;

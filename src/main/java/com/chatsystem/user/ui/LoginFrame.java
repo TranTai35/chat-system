@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
 import com.chatsystem.service.AuthService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 
@@ -14,7 +15,7 @@ import javax.swing.*;
  */
 public class LoginFrame extends AuthFrame {
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService = Services.auth();
 
     private final JTextField usernameField;
     private final JPasswordField passwordField;

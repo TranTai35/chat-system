@@ -2,6 +2,7 @@ package com.chatsystem.admin.ui;
 
 import com.chatsystem.common.ui.Async;
 import com.chatsystem.service.StatsService;
+import com.chatsystem.service.Services;
 
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -14,7 +15,7 @@ import java.awt.event.ComponentEvent;
  */
 public class RegistrationChartPanel extends YearChartPanel {
 
-    private final StatsService statsService = new StatsService();
+    private final StatsService statsService = Services.stats();
 
     public RegistrationChartPanel() {
         super("Biểu đồ đăng ký mới theo năm", "Số người đăng ký");

@@ -5,6 +5,7 @@ import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
 import com.chatsystem.service.AdminUserService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.Window;
@@ -30,7 +31,7 @@ public class UserManagementPanel extends BaseTablePanel {
     public static final int COL_STATUS = 6;
     public static final int COL_CREATED = 7;
 
-    private final AdminUserService userService = new AdminUserService();
+    private final AdminUserService userService = Services.adminUser();
     private final JComboBox<String> statusFilter;
     private final JButton addButton;
     private final JButton editButton;

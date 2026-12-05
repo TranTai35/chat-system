@@ -4,6 +4,7 @@ import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.service.FriendService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 
@@ -82,7 +83,7 @@ public class FindPeoplePanel extends BaseTablePanel {
 
     /** "+ Kết bạn": gửi lời mời tới người ở dòng đang chọn qua FriendService (lỗi hiện thành hộp thoại). */
     private void wireAddFriend() {
-        FriendService friendService = new FriendService();
+        FriendService friendService = Services.friend();
         addFriendButton.addActionListener(e -> {
             int row = getSelectedModelRow();
             if (row < 0) {
