@@ -1,8 +1,13 @@
 package com.chatsystem.net;
 
 import com.chatsystem.common.Session;
+import com.chatsystem.model.FriendRequest;
 import com.chatsystem.model.User;
+import com.chatsystem.service.AdminUserService;
 import com.chatsystem.service.AuthService;
+import com.chatsystem.service.GroupService;
+import com.chatsystem.service.StatsService;
+import com.chatsystem.service.UserService;
 import com.chatsystem.service.ServiceException;
 
 import java.io.EOFException;
@@ -14,7 +19,9 @@ import java.lang.reflect.Method;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -163,8 +170,10 @@ public final class ServiceServer implements AutoCloseable {
                 return Response.error(request.id(), Response.ErrorKind.INTERNAL, "Chức năng không tồn tại.");
             }
             try {
+                authorize(request);
                 Object result = Session.runAs(user, () -> method.invoke(impl, request.args()));
                 result = afterCall(request, result);
+                result = sanitize(result);
                 if (result instanceof Optional<?> optional) {
                     result = OptionalValue.of(optional);
                 }
@@ -184,6 +193,74 @@ public final class ServiceServer implements AutoCloseable {
             String message = cause instanceof com.chatsystem.common.db.DbException
                     ? cause.getMessage() : "Máy chủ gặp sự cố. Vui lòng thử lại sau.";
             return Response.error(request.id(), Response.ErrorKind.INTERNAL, message);
+        }
+
+        /**
+         * Kiểm tra quyền trước khi gọi service. Ứng dụng là phía không đáng tin: người dùng có thể tự viết
+         * ứng dụng khác nên máy chủ không được chỉ dựa vào việc giao diện ẩn nút.
+         * <ul>
+         *   <li>Chưa đăng nhập chỉ được đăng nhập và đăng ký;</li>
+         *   <li>danh sách/thống kê của admin chỉ admin được gọi;</li>
+         *   <li>hàm nhận mã người dùng của chính mình (heartbeat, logout, đổi mật khẩu, sửa hồ sơ)
+         *       chỉ được dùng cho người đang đăng nhập trên kết nối này.</li>
+         * </ul>
+         */
+        private void authorize(Request r) {
+            String service = r.service();
+            String method = r.method();
+            if (AuthService.class.getName().equals(service) && ("login".equals(method) || "register".equals(method))) {
+                return;
+            }
+            User u = user;
+            if (u == null) {
+                throw new ServiceException("Bạn chưa đăng nhập.");
+            }
+            boolean adminOnly = AdminUserService.class.getName().equals(service)
+                    || StatsService.class.getName().equals(service)
+                    || (GroupService.class.getName().equals(service) && "listGroups".equals(method))
+                    || (UserService.class.getName().equals(service) && "setLocked".equals(method));
+            if (adminOnly && u.getRole() != User.Role.ADMIN) {
+                throw new ServiceException("Bạn không có quyền thực hiện thao tác này.");
+            }
+            boolean selfOnly = AuthService.class.getName().equals(service)
+                    && ("heartbeat".equals(method) || "logout".equals(method) || "changePassword".equals(method));
+            if (selfOnly && !(r.args().length > 0 && r.args()[0] instanceof Integer id && id == u.getId())) {
+                throw new ServiceException("Bạn không có quyền thực hiện thao tác này.");
+            }
+            if (UserService.class.getName().equals(service) && "updateProfile".equals(method)
+                    && !(r.args().length > 0 && r.args()[0] instanceof Integer id && id == u.getId())) {
+                throw new ServiceException("Bạn không có quyền thực hiện thao tác này.");
+            }
+        }
+
+        /**
+         * Trước khi gửi xuống ứng dụng: bỏ mật khẩu băm của mọi người dùng trong kết quả, và bỏ khoá bí mật
+         * đã mã hoá của người khác (chỉ chủ tài khoản mới nhận khoá của mình).
+         */
+        private Object sanitize(Object result) {
+            User self = user;
+            if (result instanceof User u) {
+                return forViewer(u, self);
+            }
+            if (result instanceof FriendRequest fr) {
+                if (fr.getSender() != null) {
+                    fr.setSender(forViewer(fr.getSender(), self));
+                }
+                return fr;
+            }
+            if (result instanceof List<?> list && !list.isEmpty()
+                    && (list.get(0) instanceof User || list.get(0) instanceof FriendRequest)) {
+                List<Object> cleaned = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    cleaned.add(sanitize(item));
+                }
+                return cleaned;
+            }
+            return result;
+        }
+
+        private User forViewer(User u, User self) {
+            return self != null && self.getId() == u.getId() ? u.withoutSecrets() : u.forOthers();
         }
 
         /** Gắn/gỡ người dùng của kết nối khi đăng nhập/đăng xuất; không gửi mật khẩu băm xuống ứng dụng. */
