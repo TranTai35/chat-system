@@ -303,6 +303,26 @@ public class ChatPanel extends JPanel {
         }
     }
 
+    /**
+     * Mở chat riêng với 1 người (bấm "Nhắn tin" ở màn Bạn bè đang online). Đã có trong danh sách
+     * hội thoại thì chọn, chưa có thì thêm 1 hội thoại trống lên đầu.
+     * Tin nhắn thật và tạo hội thoại trong CSDL làm ở đợt chat riêng (ChatService).
+     */
+    public void openPrivateChat(String name, boolean online) {
+        for (int i = 0; i < conversationModel.size(); i++) {
+            Conversation c = conversationModel.get(i);
+            if (!c.group() && c.name().equals(name)) {
+                conversationList.setSelectedIndex(i);
+                conversationList.ensureIndexIsVisible(i);
+                return;
+            }
+        }
+        conversationModel.add(0, Conversation.privateChat(name, online, "", ""));
+        conversationList.setSelectedIndex(0);
+        conversationList.ensureIndexIsVisible(0);
+        messageField.requestFocusInWindow();
+    }
+
     /** true: lần cuộn tới sẽ nhảy tới tin khớp từ khoá thay vì cuối cuộc chat. */
     private boolean jumpToMatch;
 

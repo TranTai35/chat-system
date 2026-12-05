@@ -4,6 +4,7 @@ import com.chatsystem.common.Session;
 import com.chatsystem.common.db.Db;
 import com.chatsystem.common.db.DbException;
 import com.chatsystem.dao.FriendDao;
+import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.FriendRequest;
 import com.chatsystem.model.User;
 
@@ -24,18 +25,29 @@ import java.util.List;
 public class FriendService {
 
     private final FriendDao friendDao;
+    private final UserDao userDao;
 
     public FriendService() {
-        this(new FriendDao());
+        this(new FriendDao(), new UserDao());
     }
 
     public FriendService(FriendDao friendDao) {
+        this(friendDao, new UserDao());
+    }
+
+    public FriendService(FriendDao friendDao, UserDao userDao) {
         this.friendDao = friendDao;
+        this.userDao = userDao;
     }
 
     /** Bạn bè của người đang đăng nhập, lọc theo tên đăng nhập / họ tên ({@code keyword} rỗng thì lấy hết). */
     public List<User> listFriends(String keyword) {
         return friendDao.findFriends(Session.currentUserId(), keyword);
+    }
+
+    /** Bạn bè đang online của người đang đăng nhập (is_online + last_seen trong 3 phút), xếp theo họ tên. */
+    public List<User> listOnlineFriends() {
+        return friendDao.findOnlineFriends(Session.currentUserId());
     }
 
     /** Lời mời đang chờ gửi tới người đang đăng nhập, mới nhất trước. */
@@ -72,6 +84,21 @@ public class FriendService {
             }
             throw e;
         }
+    }
+
+    /**
+     * Gửi lời mời kết bạn theo tên đăng nhập (dùng khi màn hình chỉ có tên đăng nhập, ví dụ Tìm người).
+     *
+     * @return người nhận lời mời
+     * @throws ServiceException không có tài khoản này, hoặc các lỗi như {@link #sendRequest(int)}
+     */
+    public User sendRequest(String username) {
+        String name = username == null ? "" : username.trim();
+        User receiver = userDao.findByUsername(name)
+                .filter(u -> u.getRole() == User.Role.USER)
+                .orElseThrow(() -> new ServiceException("Không tìm thấy người dùng " + name + "."));
+        sendRequest(receiver.getId());
+        return receiver;
     }
 
     /**

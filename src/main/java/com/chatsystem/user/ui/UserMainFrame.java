@@ -38,7 +38,8 @@ public class UserMainFrame extends JFrame {
         menu.addItem("Tin nhắn", chatPanel);
         menu.addItem("Bạn bè", new FriendListPanel());
         menu.addItem("Lời mời kết bạn", new FriendRequestPanel());
-        menu.addItem("Bạn bè đang online", new OnlineFriendPanel());
+        OnlineFriendPanel onlineFriendPanel = new OnlineFriendPanel();
+        menu.addItem("Bạn bè đang online", onlineFriendPanel);
         menu.addItem("Tìm người", new FindPeoplePanel());
         menu.addItem("Tìm trong tin nhắn", messageSearchPanel);
 
@@ -58,6 +59,12 @@ public class UserMainFrame extends JFrame {
             public void windowClosing(WindowEvent e) {
                 endSession(() -> System.exit(0));
             }
+        });
+
+        // Bấm "Nhắn tin" ở màn Bạn bè đang online -> chuyển sang "Tin nhắn", mở chat riêng với người đó
+        onlineFriendPanel.setOpenChatHandler(friend -> {
+            menu.show("Tin nhắn");
+            chatPanel.openPrivateChat(friend.getFullName(), true);
         });
 
         // Bấm 1 kết quả tìm kiếm -> chuyển sang "Tin nhắn", mở hội thoại và nhảy tới tin khớp từ khoá
