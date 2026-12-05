@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Đóng gói ứng dụng Swing (chat-user, chat-admin) thành 1 jar chạy độc lập.
+     Giống jar-with-dependencies nhưng bỏ Spring và thư viện ghi log đi kèm, vì chỉ máy chủ cần. -->
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.1.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.1.0 http://maven.apache.org/xsd/assembly-2.1.0.xsd">
+    <id>client</id>
+    <formats>
+        <format>jar</format>
+    </formats>
+    <includeBaseDirectory>false</includeBaseDirectory>
+    <containerDescriptorHandlers>
+        <!-- Gộp META-INF/services của các thư viện (ví dụ nhiều driver JDBC) thay vì để file sau đè file trước -->
+        <containerDescriptorHandler>
+            <handlerName>metaInf-services</handlerName>
+        </containerDescriptorHandler>
+    </containerDescriptorHandlers>
+    <dependencySets>
+        <dependencySet>
+            <outputDirectory>/</outputDirectory>
+            <useProjectArtifact>true</useProjectArtifact>
+            <unpack>true</unpack>
+            <scope>runtime</scope>
+            <excludes>
+                <exclude>org.springframework*:*</exclude>
+                <exclude>ch.qos.logback:*</exclude>
+                <exclude>org.slf4j:*</exclude>
+                <exclude>org.apache.logging.log4j:*</exclude>
+                <exclude>jakarta.annotation:*</exclude>
+                <exclude>org.yaml:*</exclude>
+                <exclude>io.micrometer:*</exclude>
+            </excludes>
+        </dependencySet>
+    </dependencySets>
+</assembly>

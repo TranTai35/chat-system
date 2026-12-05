@@ -1,7 +1,10 @@
 package com.chatsystem.service;
 
 import com.chatsystem.common.config.AppConfig;
+import com.chatsystem.common.db.DbException;
+import com.chatsystem.net.RemoteClient;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -15,7 +18,7 @@ import java.util.function.Supplier;
  * <p>Cách chạy chọn bằng khoá {@code mode} trong {@code config.properties}:
  * <ul>
  *   <li>{@code local} (mặc định): service chạy ngay trong ứng dụng và nối thẳng CSDL, như trước đây;</li>
- *   <li>{@code remote}: service chạy ở server, ứng dụng gọi qua TCP socket (làm ở bước tiếp theo).</li>
+ *   <li>{@code remote}: service chạy ở server, ứng dụng gọi qua TCP socket tới {@code server.host}:{@code server.port}.</li>
  * </ul>
  * Màn hình giữ nguyên mã ở cả hai chế độ vì chỉ dùng interface của service.
  */
@@ -25,7 +28,11 @@ public final class Services {
     public static final String MODE_LOCAL = "local";
     public static final String MODE_REMOTE = "remote";
 
+    private static final String DEFAULT_HOST = "localhost";
+    private static final int DEFAULT_PORT = 9000;
+
     private static final Map<Class<?>, Object> CACHE = new ConcurrentHashMap<>();
+    private static RemoteClient client;
 
     private Services() {
     }
@@ -69,6 +76,27 @@ public final class Services {
     }
 
     private static <T> T remote(Class<T> type) {
-        throw new UnsupportedOperationException("Chế độ remote chưa được cài đặt: " + type.getSimpleName());
+        return client().proxy(type);
+    }
+
+    /**
+     * Kết nối socket tới máy chủ, dùng chung cho mọi service (chỉ ở chế độ {@code remote}).
+     * Tạo ở lần gọi đầu; nhận sự kiện máy chủ đẩy xuống bằng {@link RemoteClient#addPushListener}.
+     */
+    public static synchronized RemoteClient client() {
+        if (!isRemote()) {
+            throw new IllegalStateException("Chỉ có kết nối máy chủ khi mode=remote");
+        }
+        if (client == null || !client.isConnected()) {
+            String host = AppConfig.get("server.host", DEFAULT_HOST).trim();
+            int port = AppConfig.getInt("server.port", DEFAULT_PORT);
+            try {
+                client = new RemoteClient(host, port);
+            } catch (IOException e) {
+                throw new DbException("Không kết nối được máy chủ " + host + ":" + port
+                        + ". Hãy bật máy chủ rồi thử lại.", e);
+            }
+        }
+        return client;
     }
 }
