@@ -177,7 +177,8 @@ Phần này được điền dần trong lúc làm Phiên bản 2. Mỗi ngườ
 
 - Chương trình thử do AI viết từng có kỳ vọng sai (26/11: quên rằng có lời mời theo chiều ngược lại; 4/12: quên rằng `huongvt` vừa đăng nhập thật nên đang online). Mã đúng, kỳ vọng sai; đã sửa kỳ vọng và chạy lại trên dữ liệu sạch. AI cũng từng báo nhầm số ca thử (22 thay vì 20) và đã đính chính.
 - 4/12 Docker không khởi động được, AI chỉ biên dịch được chứ chưa chạy thử; PR #51 ghi rõ điều này, chạy thử sau khi Nhân mở lại Docker.
-- 6/12 máy chưa có driver PostgreSQL cho Java và không có Maven, nên AI chỉ thử SQL bằng `psql`, chưa chạy ứng dụng Java với PostgreSQL. Phần chạy `mvn -q compile` và các màn bạn bè trên CSDL mới do Nhân làm sau.
+- 6/12 máy không có Maven nên AI không chạy được `mvn -q compile`; Nhân đồng ý cho tải driver PostgreSQL (kiểm tra mã SHA-1 với Maven Central) để AI biên dịch phần cần thiết bằng `javac` và chạy chương trình thử 49 ca (đăng nhập, đăng ký, bạn bè, lời mời, online, tin nhắn) trên PostgreSQL: 49/49 đúng. Giao diện Swing chưa chạy với CSDL mới.
+- Khi chạy thử phát hiện Java trên Windows báo múi giờ `Asia/Saigon` (tên cũ), PostgreSQL bản Docker (Debian) không nhận nên từ chối kết nối; chạy với `-Duser.timezone=Asia/Ho_Chi_Minh` thì được. Đã ghi vào `script/README.md` và báo Tài (phần `Db`).
 
 ## Kiểm tra trước khi nộp
 

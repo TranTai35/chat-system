@@ -38,6 +38,10 @@ Dùng pgAdmin: chuột phải `chat_system` → Query Tool → mở file → Exe
 `sample_data.sql` chèn `users`, `conversations` với `id` cụ thể nên cuối script đặt lại bộ đếm khoá tự tăng
 (`setval(pg_get_serial_sequence(...))`); không có bước này thì lần đăng ký tiếp theo báo trùng `id`.
 
+Kết nối báo `invalid value for parameter "TimeZone": "Asia/Saigon"`: Java trên Windows dùng tên múi giờ cũ `Asia/Saigon`,
+một số bản PostgreSQL (bản Docker / Linux dùng tzdata mới) không còn tên này. Chạy Java với
+`-Duser.timezone=Asia/Ho_Chi_Minh` (bản PostgreSQL cài từ trình cài đặt cho Windows thường không gặp).
+
 Không cài PostgreSQL mà có Docker:
 ```
 docker run -d --name chat-pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=chat_system -e TZ=Asia/Ho_Chi_Minh -e PGTZ=Asia/Ho_Chi_Minh postgres:14
