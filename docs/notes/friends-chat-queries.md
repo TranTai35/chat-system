@@ -2,7 +2,7 @@
 
 Phụ trách: Nguyễn Trần Trung Nhân (24127476). Issue #36.
 
-Các câu SQL dưới đây đã chạy thử trên MySQL 8.4 với `script/create_db.sql` + `script/sample_data.sql` (bản có cột `last_seen`, PR #38). Người đang đăng nhập trong ví dụ là `nhanntt` (id 4). Câu có thay đổi dữ liệu được chạy trong `START TRANSACTION ... ROLLBACK` để đếm số dòng mà không làm hỏng dữ liệu mẫu.
+Các câu SQL dưới đây đã chạy thử trên **PostgreSQL 14** với `script/create_db.sql` + `script/sample_data.sql` (issue #57; bản MySQL cũ ở issue #36). Người đang đăng nhập trong ví dụ là `nhanntt` (id 4). Câu có thay đổi dữ liệu được chạy trong `BEGIN ... ROLLBACK` để đếm số dòng mà không làm hỏng dữ liệu mẫu.
 
 Trong Java các câu này nằm ở `dao/FriendDao` và `dao/MessageDao` (dùng dấu `?`), quy tắc của đề nằm ở `service/FriendService` và `service/ChatService`.
 
@@ -12,11 +12,13 @@ Trong Java các câu này nằm ở `dao/FriendDao` và `dao/MessageDao` (dùng 
 `FriendDao.findFriends(userId, keyword)`. Bạn bè lưu 2 chiều nên chỉ cần `WHERE f.user_id = ?`.
 
 ```sql
-SELECT u.id, u.username, u.full_name, u.is_online
+SELECT u.id, u.username, u.full_name,
+       (u.is_online AND u.last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes') AS online
   FROM friendships f
   JOIN users u ON u.id = f.friend_id
  WHERE f.user_id = 4
-   AND ('' = '' OR u.username LIKE '%lan%' OR u.full_name LIKE '%lan%')
+   AND ('lan' = '' OR unaccent(u.username) ILIKE unaccent('%lan%')
+                   OR unaccent(u.full_name) ILIKE unaccent('%lan%'))
  ORDER BY u.full_name, u.username;
 ```
 
@@ -24,15 +26,31 @@ SELECT u.id, u.username, u.full_name, u.is_online
 | --- | --- |
 | Không lọc | 3 dòng: `minhlq`, `lanpt`, `taitp` |
 | Lọc `lan` | 1 dòng: `lanpt` |
-| Lọc `pham thi` (không dấu) | 1 dòng: `lanpt` (nhờ collation `ai_ci`) |
+| Lọc `pham thi` (không dấu) | 1 dòng: `lanpt` (nhờ `unaccent`) |
+| Lọc `TAI` (chữ hoa) | 1 dòng: `taitp` (nhờ `ILIKE`) |
 
-Trạng thái online không tự tính ở đây: dùng hàm chung `UserDao.isOnline(...)` của Tài (điều kiện `is_online = 1 AND last_seen >= NOW() - INTERVAL 3 MINUTE`).
+Cột `online` không tự viết điều kiện: Java ghép chuỗi từ hàm chung `UserDao.onlineSql("u")` của Tài (`is_online AND last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes'`).
+MySQL so sánh không dấu nhờ collation `ai_ci`; PostgreSQL không có sẵn nên dùng `unaccent(...) ILIKE unaccent(...)` (extension `unaccent` tạo trong `create_db.sql`).
+
+### 1b. Bạn bè đang online
+`FriendDao.findOnlineFriends(userId)` (issue #48): câu trên, bỏ phần lọc tên, thêm điều kiện online vào `WHERE`.
+
+```sql
+SELECT u.id, u.username, u.full_name
+  FROM friendships f
+  JOIN users u ON u.id = f.friend_id
+ WHERE f.user_id = 2
+   AND (u.is_online AND u.last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes')
+ ORDER BY u.full_name, u.username;
+```
+Ngay sau khi chạy `sample_data.sql`: 3 dòng (`myltk`, `nhanntt`, `lanpt`). `ducnm` có `is_online = TRUE` nhưng `last_seen` cũ (ứng dụng bị tắt ngang) nên không có. Sau 3 phút không ai gửi tín hiệu thì 0 dòng.
 
 ### 2. Lời mời đang chờ gửi tới mình
 `FriendDao.findIncomingRequests(receiverId)`, mới nhất trước.
 
 ```sql
-SELECT u.id, u.username, u.full_name, u.is_online, r.receiver_id, r.created_at
+SELECT u.id, u.username, u.full_name,
+       (u.is_online AND u.last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes') AS online, r.receiver_id, r.created_at
   FROM friend_requests r
   JOIN users u ON u.id = r.sender_id
  WHERE r.receiver_id = 4
@@ -61,7 +79,7 @@ INSERT INTO friend_requests (sender_id, receiver_id) VALUES (4, 11);
 
 ### 4. Đồng ý lời mời (1 transaction)
 ```sql
-START TRANSACTION;
+BEGIN;
 DELETE FROM friend_requests WHERE sender_id = 12 AND receiver_id = 4;      -- 1 dòng (0 = lời mời không còn, báo lỗi)
 INSERT INTO friendships (user_id, friend_id) VALUES (4, 12), (12, 4);      -- 2 dòng
 COMMIT;
@@ -81,8 +99,8 @@ DELETE FROM friendships
 
 ### 7. Chặn (huỷ kết bạn luôn, 1 transaction)
 ```sql
-START TRANSACTION;
-INSERT IGNORE INTO blocks (blocker_id, blocked_id) VALUES (4, 2);                          -- 1 dòng
+BEGIN;
+INSERT INTO blocks (blocker_id, blocked_id) VALUES (4, 2) ON CONFLICT DO NOTHING;          -- 1 dòng (đã chặn rồi: 0 dòng, không lỗi)
 DELETE FROM friendships
  WHERE (user_id = 4 AND friend_id = 2) OR (user_id = 2 AND friend_id = 4);                 -- 2 dòng
 DELETE FROM friend_requests
@@ -130,7 +148,9 @@ INSERT INTO messages (conversation_id, sender_id, content) VALUES (1, 4, 'Tin th
 ```
 Tin nhóm mã hoá thì thêm `iv` và `key_version` (đợt 5).
 
-## Quy tắc kiểm tra ở service (không ở CSDL)
+## Quy tắc kiểm tra ở service
+
+Bản PostgreSQL có thêm `CHECK` ở CSDL cho "không tự kết bạn / gửi lời mời / chặn / báo cáo chính mình" (MySQL không cho `CHECK` trên cột khoá ngoại có `CASCADE`). Service vẫn kiểm tra trước để báo lỗi dễ hiểu thay vì lỗi CSDL.
 
 | Quy tắc | Chỗ kiểm tra |
 | --- | --- |

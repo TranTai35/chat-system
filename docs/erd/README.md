@@ -1,6 +1,7 @@
 # Thiết kế cơ sở dữ liệu – Chat System
 
-> **Bản nháp ERD** (T3 17/11). Chốt cùng `script/create_db.sql` trước 12:00 T4 18/11.
+> Phiên bản 2 chuyển sang **PostgreSQL** (yêu cầu của thầy). Tên bảng, tên cột giữ nguyên như bản MySQL,
+> chỉ đổi kiểu dữ liệu và cú pháp (xem bảng đối chiếu trong [`script/README.md`](../../script/README.md)).
 > Góp ý: comment vào Pull Request hoặc nhắn Nhân.
 
 Phụ trách: Nguyễn Trần Trung Nhân (24127476)
@@ -9,7 +10,7 @@ Phụ trách: Nguyễn Trần Trung Nhân (24127476)
 
 - Ảnh: [`erd.png`](erd.png) (dán vào báo cáo), [`erd.svg`](erd.svg) (bản vector)
 - Mã nguồn sơ đồ: [`erd.mmd`](erd.mmd) (Mermaid). Sửa file này rồi xuất lại ảnh bằng [mermaid.live](https://mermaid.live).
-- Script tạo CSDL: [`script/create_db.sql`](../../script/create_db.sql), đã chạy thử trên MySQL 8.4.
+- Script tạo CSDL: [`script/create_db.sql`](../../script/create_db.sql), đã chạy thử trên PostgreSQL 14.
 
 Schema thiết kế cho cả **Phiên bản 2** (mã hoá nhóm, thống kê, xoá lịch sử phía mình), để sau này không phải sửa bảng.
 
@@ -34,13 +35,13 @@ Schema thiết kế cho cả **Phiên bản 2** (mã hoá nhóm, thống kê, xo
 ## Các quyết định thiết kế
 
 - **Bạn bè lưu 2 chiều.** Kết bạn thì thêm 2 dòng, huỷ thì xoá 2 dòng (trong 1 transaction). Truy vấn "bạn của A" chỉ cần `WHERE user_id = A`, và đếm bạn của bạn bằng 1 phép JOIN.
-- **Online tính bằng tín hiệu "còn sống".** `is_online` đặt `TRUE` khi đăng nhập, `FALSE` khi đăng xuất. Nếu ứng dụng bị tắt ngang (tắt máy, mất mạng) thì `is_online` vẫn là `TRUE`, nên ứng dụng cập nhật thêm `last_seen = NOW(3)` khi đăng nhập và mỗi 30 giây. Một người online khi `is_online = 1 AND last_seen >= NOW() - INTERVAL 3 MINUTE`; mọi màn có trạng thái online gọi chung 1 hàm trong DAO. Khi đăng nhập lại, các lượt `app_sessions` cũ còn mở được đóng tại `last_seen` cũ để thống kê hoạt động không sai.
+- **Online tính bằng tín hiệu "còn sống".** `is_online` đặt `TRUE` khi đăng nhập, `FALSE` khi đăng xuất. Nếu ứng dụng bị tắt ngang (tắt máy, mất mạng) thì `is_online` vẫn là `TRUE`, nên ứng dụng cập nhật thêm `last_seen = LOCALTIMESTAMP(3)` khi đăng nhập và mỗi 30 giây. Một người online khi `is_online AND last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes'`; mọi màn có trạng thái online gọi chung 1 hàm trong DAO. Khi đăng nhập lại, các lượt `app_sessions` cũ còn mở được đóng tại `last_seen` cũ để thống kê hoạt động không sai.
 - **Lời mời chỉ lưu khi đang chờ.** Đồng ý thì thêm vào `friendships` rồi xoá lời mời, từ chối thì xoá lời mời.
 - **Chat riêng và chat nhóm dùng chung** `conversations` + `messages`, phân biệt bằng `type`. Khung chat chỉ cần 1 màn hình.
-- **Mỗi 2 người chỉ có 1 cuộc chat riêng.** Chat riêng có `private_key = "<id nhỏ>_<id lớn>"` (vd user 7 và 3 -> `"3_7"`), cột này `UNIQUE` nên không thể tạo trùng, kể cả khi 2 người cùng bấm chat một lúc. Nhóm có `private_key = NULL` (MySQL cho phép nhiều NULL trong cột UNIQUE). Một `CHECK` đảm bảo chat riêng luôn có `private_key`, nhóm thì không. Tìm hoặc tạo chat riêng: `INSERT ... ON DUPLICATE KEY UPDATE` hoặc `SELECT ... WHERE private_key = '3_7'`.
+- **Mỗi 2 người chỉ có 1 cuộc chat riêng.** Chat riêng có `private_key = "<id nhỏ>_<id lớn>"` (vd user 7 và 3 -> `"3_7"`), cột này `UNIQUE` nên không thể tạo trùng, kể cả khi 2 người cùng bấm chat một lúc. Nhóm có `private_key = NULL` (PostgreSQL cho phép nhiều NULL trong cột UNIQUE). Một `CHECK` đảm bảo chat riêng luôn có `private_key`, nhóm thì không. Tìm hoặc tạo chat riêng: `INSERT ... ON CONFLICT (private_key) DO NOTHING` rồi `SELECT ... WHERE private_key = '3_7'`.
 - **Xoá tin phía mình không ảnh hưởng người khác:**
   - Xoá 1 tin: thêm 1 dòng `message_hidden`.
-  - Xoá toàn bộ lịch sử: đặt `conversation_members.cleared_at = NOW(3)`, tin gửi trước mốc này bị ẩn với người đó. `cleared_at` là `DATETIME(3)` (mili giây) giống `messages.sent_at`, nên tin gửi ngay sau khi bấm xoá không bị ẩn nhầm.
+  - Xoá toàn bộ lịch sử: đặt `conversation_members.cleared_at = LOCALTIMESTAMP(3)`, tin gửi trước mốc này bị ẩn với người đó. `cleared_at` là `TIMESTAMP(3)` (mili giây) giống `messages.sent_at`, nên tin gửi ngay sau khi bấm xoá không bị ẩn nhầm.
 - **Mã hoá nhóm (tham khảo Facebook).** Mỗi user có 1 cặp khoá RSA:
   - `public_key` để người khác mã hoá khoá nhóm gửi cho mình.
   - `private_key_enc` là khoá bí mật đã mã hoá bằng mật khẩu, nhờ vậy đăng nhập ở máy khác vẫn đọc được tin. Server không bao giờ thấy khoá bí mật gốc.
@@ -48,22 +49,24 @@ Schema thiết kế cho cả **Phiên bản 2** (mã hoá nhóm, thống kê, xo
   Nhóm có 1 khoá AES, mã hoá riêng bằng public key của từng thành viên và lưu vào `group_keys`. Tin nhắn lưu bản mã kèm `iv` và `key_version`. Thêm hoặc xoá thành viên thì tăng `conversations.key_version` và tạo khoá mới, nên người đã rời nhóm không đọc được tin mới. Thành viên bị xoá khỏi nhóm thì khoá của người đó tự xoá theo (khoá ngoại tới `conversation_members`).
   - Đổi mật khẩu: giải mã `private_key_enc` bằng mật khẩu cũ rồi mã hoá lại bằng mật khẩu mới.
   - Quên mật khẩu (mật khẩu random gửi email): không giải mã được khoá cũ, nên tạo cặp khoá mới. Tin mã hoá cũ không đọc lại được, giống Facebook khi quên mã PIN.
-- **Tìm kiếm chuỗi dùng `LIKE '%chuỗi%'`, không dùng FULLTEXT.** Đề yêu cầu tìm chuỗi con, nhưng FULLTEXT chỉ khớp nguyên từ từ 3 ký tự trở lên (đã thử: tìm "ok", "Jav", "đồ án" bằng FULLTEXT đều ra 0 dòng). Nhờ collation `ai_ci`, tìm "hop nhom" vẫn ra "Họp nhóm". Chỉ quét các cuộc chat của mình (index `conversation_id, sent_at`). Tin mã hoá thì giải mã ở máy người dùng rồi mới tìm.
+- **Tìm kiếm chuỗi dùng `unaccent(cột) ILIKE unaccent('%chuỗi%')`, không dùng full-text search.** Đề yêu cầu tìm chuỗi con, nhưng full-text chỉ khớp nguyên từ (bản MySQL đã thử: tìm "ok", "Jav", "đồ án" bằng FULLTEXT đều ra 0 dòng). `ILIKE` không phân biệt hoa thường, `unaccent` bỏ dấu, nên tìm "hop nhom" vẫn ra "Họp nhóm". Chỉ quét các cuộc chat của mình (index `conversation_id, sent_at`). Tin mã hoá thì giải mã ở máy người dùng rồi mới tìm.
 - **Xoá user (admin).** Dữ liệu riêng của user xoá theo (CASCADE). Tin nhắn trong nhóm vẫn giữ lại, chỉ có `sender_id` thành `NULL` (hiển thị "Người dùng đã bị xoá").
-- **Ràng buộc kiểm tra ở tầng Java:** không tự kết bạn, chặn hay báo cáo chính mình; chat riêng đúng 2 thành viên; nhóm có ít nhất 1 admin. Lý do: MySQL không cho `CHECK` trên cột khoá ngoại có `ON DELETE CASCADE / SET NULL`.
-- **Giá trị ENUM viết tiếng Anh, viết hoa** (`MALE`, `PENDING`...). Giao diện đổi sang tiếng Việt khi hiển thị.
-- **Collation `utf8mb4_0900_ai_ci`:** tìm "nhan" ra được "Nhân", không phân biệt hoa thường.
+- **Không tự kết bạn, gửi lời mời, chặn hay báo cáo chính mình:** có `CHECK` ở CSDL (bản MySQL không cho `CHECK` trên cột khoá ngoại có `CASCADE / SET NULL`, PostgreSQL thì cho). Java vẫn kiểm tra trước để báo lỗi dễ hiểu.
+- **Ràng buộc kiểm tra ở tầng Java:** chat riêng đúng 2 thành viên; nhóm có ít nhất 1 admin (cần đếm nhiều dòng, `CHECK` không làm được).
+- **Giá trị liệt kê viết tiếng Anh, viết hoa** (`MALE`, `PENDING`...), lưu `VARCHAR` kèm `CHECK (cột IN (...))` thay cho `ENUM` của MySQL. Giao diện đổi sang tiếng Việt khi hiển thị.
+- **Tên đăng nhập, email không phân biệt hoa thường** như bản MySQL: ngoài `UNIQUE` thường còn `UNIQUE INDEX` trên `LOWER(username)`, `LOWER(email)`, nên không tạo được cả "Nhan" lẫn "nhan".
+- **Khoá tự tăng** `GENERATED BY DEFAULT AS IDENTITY`, cột luôn tên `id`. Dữ liệu mẫu chèn `id` cụ thể nên cuối `sample_data.sql` đặt lại bộ đếm bằng `setval`.
 
 ## Truy vấn mẫu cho các màn thống kê (đã chạy thử)
 
 ```sql
 -- Số người đăng ký mới theo tháng trong năm
-SELECT MONTH(created_at) AS thang, COUNT(*) AS so_luong
-FROM users WHERE YEAR(created_at) = 2026 GROUP BY thang;
+SELECT EXTRACT(MONTH FROM created_at)::int AS thang, COUNT(*) AS so_luong
+FROM users WHERE EXTRACT(YEAR FROM created_at) = 2026 GROUP BY thang ORDER BY thang;
 
 -- Số người hoạt động (có mở ứng dụng) theo tháng trong năm
-SELECT MONTH(opened_at) AS thang, COUNT(DISTINCT user_id) AS so_luong
-FROM app_sessions WHERE YEAR(opened_at) = 2026 GROUP BY thang;
+SELECT EXTRACT(MONTH FROM opened_at)::int AS thang, COUNT(DISTINCT user_id) AS so_luong
+FROM app_sessions WHERE EXTRACT(YEAR FROM opened_at) = 2026 GROUP BY thang ORDER BY thang;
 
 -- DS user hoạt động trong khoảng thời gian: số lần mở app, số người đã chat, số nhóm đã chat
 SELECT u.username,
@@ -91,7 +94,7 @@ SELECT m.id, m.conversation_id, m.sender_id, m.content, m.sent_at
 FROM messages m
 JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = :me
 JOIN conversations c ON c.id = m.conversation_id AND c.is_encrypted = FALSE
-WHERE m.content LIKE CONCAT('%', :chuoi, '%')
+WHERE unaccent(m.content) ILIKE unaccent('%' || :chuoi || '%')
   AND (cm.cleared_at IS NULL OR m.sent_at > cm.cleared_at)
   AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :me AND h.message_id = m.id)
 ORDER BY m.sent_at DESC;
@@ -136,9 +139,9 @@ Mỗi chức năng trong đề bài lấy dữ liệu từ bảng nào. "Java" n
 | Chat thời gian thực khi online | Java (socket); tin vẫn lưu vào `messages` |
 | Gửi tin khi bạn offline để xem sau | `messages` + `conversation_members.last_read_at` (đếm tin chưa đọc) |
 | Xem lịch sử chat | `messages` (`conversation_id`, `sent_at`) |
-| Xoá toàn bộ lịch sử chat (phía mình) | `conversation_members.cleared_at` (`DATETIME(3)`) |
+| Xoá toàn bộ lịch sử chat (phía mình) | `conversation_members.cleared_at` (`TIMESTAMP(3)`) |
 | Xoá 1 hoặc vài dòng (phía mình) | `message_hidden` |
-| Tìm chuỗi trong 1 cuộc chat / tất cả cuộc chat, nhảy tới đoạn đó | `messages.content LIKE`, kết quả có `conversation_id` + `id` |
+| Tìm chuỗi trong 1 cuộc chat / tất cả cuộc chat, nhảy tới đoạn đó | `unaccent(messages.content) ILIKE`, kết quả có `conversation_id` + `id` |
 | Gọi LLM gợi ý / chỉnh tin nhắn | Java (gọi API), không lưu CSDL |
 | Tạo nhóm (thêm ít nhất 1 tên đăng nhập), đổi tên, thêm thành viên | `conversations`, `conversation_members` |
 | Gán admin nhóm; chỉ admin được xoá thành viên | `conversation_members.role` (Java kiểm tra quyền) |
