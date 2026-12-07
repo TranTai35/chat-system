@@ -166,7 +166,6 @@ Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà 
 #### Giới hạn đã gặp
 
 - Ảnh chụp màn hình trong các lần thử do chương trình của AI chụp trong môi trường máy ảo, không phải chụp trên máy Khang.
-- *(Khang điền thêm nếu có.)*
 
 ### B.3. Nguyễn Trần Trung Nhân (24127476)
 
