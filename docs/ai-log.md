@@ -154,8 +154,8 @@ Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà 
 | --- | --- | --- | --- |
 | 27/11 | Issue #37: câu SQL cho 8 màn admin, khung `AdminStatsDao`, `StatsService`, `GroupService`, `docs/notes/admin-queries.md` (PR #42) | AI viết code và chạy thử SQL trên MySQL với dữ liệu mẫu, gửi file cho Khang | Khang tự chép file vào máy, tự commit `bf424db` và tạo PR #42 |
 | 1/12 | Issue #43: nối A2 Danh sách đăng nhập, A3 Nhóm chat với CSDL (PR #46) | AI viết code, chạy thử giao diện với MySQL, commit `96fadc9` đứng tên Khang và mở PR theo yêu cầu của Khang | Khang yêu cầu AI commit và push; AI giải thích lại từng file cho Khang |
-| 3/12 | Issue #47: nối A4 Báo cáo spam (khoá tài khoản), A5 Người dùng mới, A6 Biểu đồ đăng ký; thêm hàm khoá dùng chung `UserService.setLocked` (PR #49) | Như trên, commit `b84f217` | *(Khang điền)* |
-| 7/12 | Issue #56: chuyển SQL thống kê sang PostgreSQL, màn đăng nhập admin, Đăng xuất, nối A7, A8, A9 | AI viết code, chạy thử với PostgreSQL 16 và máy chủ ở `mode=remote`, commit đứng tên Khang và mở PR | *(Khang điền)* |
+| 3/12 | Issue #47: nối A4 Báo cáo spam (khoá tài khoản), A5 Người dùng mới, A6 Biểu đồ đăng ký; thêm hàm khoá dùng chung `UserService.setLocked` (PR #49) | Như trên, commit `b84f217` | Khang yêu cầu AI commit và push; đọc lại mô tả PR #49, chạy AdminApp thử khoá một tài khoản ở A4 và xem biểu đồ A6. |
+| 7/12 | Issue #56: chuyển SQL thống kê sang PostgreSQL, màn đăng nhập admin, Đăng xuất, nối A7, A8, A9 | AI viết code, chạy thử với PostgreSQL 16 và máy chủ ở `mode=remote`, commit đứng tên Khang và mở PR | Khang yêu cầu AI làm issue #56, chạy thử đăng nhập admin, A7 lọc "> 3", A8, biểu đồ A9 và Đăng xuất trên máy mình. |
 
 #### Cách kiểm soát
 
