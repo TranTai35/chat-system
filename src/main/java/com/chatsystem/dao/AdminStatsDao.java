@@ -19,9 +19,18 @@ import java.util.List;
  * Truy vấn cho các màn thống kê của admin (A2–A9), theo khuôn {@link UserDao}.
  * Câu SQL đã chạy thử trên sample_data.sql: xem docs/notes/admin-queries.md.
  *
+ * <p>CSDL: PostgreSQL (từ issue #56). Khác MySQL ở 3 chỗ hay gặp:
+ * <ul>
+ *   <li>Tìm tên không phân biệt hoa thường và dấu: {@code unaccent(cột) ILIKE unaccent(?)}
+ *       (extension unaccent có trong create_db.sql). MySQL trước đây tự làm nhờ collation ai_ci.</li>
+ *   <li>{@code YEAR(x)}, {@code MONTH(x)} đổi thành {@code EXTRACT(YEAR FROM x)}, {@code EXTRACT(MONTH FROM x)}.</li>
+ *   <li>PostgreSQL không đoán được kiểu của {@code ? IS NULL} khi tham số là null, nên không dùng mẫu đó:
+ *       ô ngày trống thay bằng mốc rất xa, từ khoá trống thay bằng chuỗi rỗng ({@code ? = ''}).</li>
+ * </ul>
+ *
  * <p>Quy ước khoảng ngày [from, to] (cả hai có thể {@code null} = không giới hạn):
  * {@code cột >= from 00:00} và {@code cột < to + 1 ngày}, để không mất dữ liệu trong ngày cuối.
- * Từ khoá tìm kiếm {@code null}/rỗng = không lọc; collation ai_ci nên không phân biệt hoa thường, dấu.
+ * Từ khoá tìm kiếm {@code null}/rỗng = không lọc.
  *
  * <p>Chỉ đọc ghi dữ liệu. Kiểm tra dữ liệu nhập (từ ngày &gt; đến ngày, lọc =, &lt;, &gt;...) nằm ở
  * {@code service/StatsService}, {@code service/GroupService}. Màn hình không gọi lớp này trực tiếp.
@@ -34,8 +43,8 @@ public class AdminStatsDao {
     public List<LoginRecord> findLogins(LocalDate from, LocalDate to, String keyword) {
         String sql = "SELECT lh.id, lh.user_id, lh.login_at, u.username, u.full_name "
                 + "FROM login_history lh JOIN users u ON u.id = lh.user_id "
-                + "WHERE (? IS NULL OR lh.login_at >= ?) AND (? IS NULL OR lh.login_at < ?) "
-                + "AND (? IS NULL OR u.username LIKE ? OR u.full_name LIKE ?) "
+                + "WHERE lh.login_at >= ? AND lh.login_at < ? "
+                + "AND (? = '' OR unaccent(u.username) ILIKE unaccent(?) OR unaccent(u.full_name) ILIKE unaccent(?)) "
                 + "ORDER BY lh.login_at DESC, lh.id DESC";
         return Db.query(sql, ps -> {
             int i = bindRange(ps, 1, from, to);
@@ -59,7 +68,7 @@ public class AdminStatsDao {
                 + "(SELECT COUNT(*) FROM conversation_members m WHERE m.conversation_id = c.id) AS member_count, "
                 + "(SELECT COUNT(*) FROM conversation_members m WHERE m.conversation_id = c.id AND m.role = 'ADMIN') AS admin_count "
                 + "FROM conversations c LEFT JOIN users cu ON cu.id = c.created_by "
-                + "WHERE c.type = 'GROUP' AND (? IS NULL OR c.name LIKE ?) "
+                + "WHERE c.type = 'GROUP' AND (? = '' OR unaccent(c.name) ILIKE unaccent(?)) "
                 + "ORDER BY c.name, c.id";
         return Db.query(sql, ps -> {
             String like = like(keyword);
@@ -108,8 +117,8 @@ public class AdminStatsDao {
                 + "FROM spam_reports r "
                 + "JOIN users ru ON ru.id = r.reported_id "
                 + "JOIN users rp ON rp.id = r.reporter_id "
-                + "WHERE (? IS NULL OR r.created_at >= ?) AND (? IS NULL OR r.created_at < ?) "
-                + "AND (? IS NULL OR ru.username LIKE ?) "
+                + "WHERE r.created_at >= ? AND r.created_at < ? "
+                + "AND (? = '' OR unaccent(ru.username) ILIKE unaccent(?)) "
                 + "ORDER BY r.created_at DESC, r.id DESC";
         return Db.query(sql, ps -> {
             int i = bindRange(ps, 1, from, to);
@@ -146,8 +155,8 @@ public class AdminStatsDao {
     /** Người dùng (không tính admin) đăng ký trong khoảng ngày, mới nhất lên đầu. */
     public List<UserStats> findNewUsers(LocalDate from, LocalDate to, String keyword) {
         String sql = "SELECT u.id, u.username, u.full_name, u.email, u.created_at FROM users u "
-                + "WHERE u.role = 'USER' AND (? IS NULL OR u.created_at >= ?) AND (? IS NULL OR u.created_at < ?) "
-                + "AND (? IS NULL OR u.username LIKE ? OR u.full_name LIKE ?) "
+                + "WHERE u.role = 'USER' AND u.created_at >= ? AND u.created_at < ? "
+                + "AND (? = '' OR unaccent(u.username) ILIKE unaccent(?) OR unaccent(u.full_name) ILIKE unaccent(?)) "
                 + "ORDER BY u.created_at DESC, u.id DESC";
         return Db.query(sql, ps -> {
             int i = bindRange(ps, 1, from, to);
@@ -157,14 +166,15 @@ public class AdminStatsDao {
 
     /** Các năm có người đăng ký, năm mới nhất trước (thay cho danh sách năm gắn cứng). */
     public List<Integer> findRegistrationYears() {
-        return Db.query("SELECT DISTINCT YEAR(created_at) AS y FROM users WHERE role = 'USER' ORDER BY y DESC",
+        return Db.query("SELECT DISTINCT EXTRACT(YEAR FROM created_at) AS y FROM users WHERE role = 'USER' ORDER BY y DESC",
                 null, rs -> rs.getInt("y"));
     }
 
     /** Số người đăng ký mới theo tháng của một năm. Phần tử [0] là tháng 1, tháng không có ai = 0. */
     public int[] countRegistrationsByMonth(int year) {
-        return monthly("SELECT MONTH(created_at) AS m, COUNT(*) AS n FROM users "
-                + "WHERE role = 'USER' AND YEAR(created_at) = ? GROUP BY MONTH(created_at)", year);
+        return monthly("SELECT EXTRACT(MONTH FROM created_at) AS m, COUNT(*) AS n FROM users "
+                + "WHERE role = 'USER' AND EXTRACT(YEAR FROM created_at) = ? "
+                + "GROUP BY EXTRACT(MONTH FROM created_at)", year);
     }
 
     // ------------------------------------------------------------------ A7 Số lượng bạn bè
@@ -173,7 +183,8 @@ public class AdminStatsDao {
     public List<UserStats> findFriendCounts(String keyword) {
         String sql = "SELECT v.id, v.username, v.full_name, u.email, v.created_at, v.direct_friends, v.friends_with_fof "
                 + "FROM v_user_friend_counts v JOIN users u ON u.id = v.id "
-                + "WHERE u.role = 'USER' AND (? IS NULL OR v.username LIKE ? OR v.full_name LIKE ?) "
+                + "WHERE u.role = 'USER' AND (? = '' OR unaccent(v.username) ILIKE unaccent(?) "
+                + "OR unaccent(v.full_name) ILIKE unaccent(?)) "
                 + "ORDER BY v.full_name, v.id";
         return Db.query(sql, ps -> bindKeyword(ps, 1, keyword), rs -> {
             UserStats s = mapUserBasic(rs);
@@ -198,11 +209,11 @@ public class AdminStatsDao {
                 + "   WHERE m.sender_id = u.id AND c.type = 'PRIVATE' AND m.sent_at >= ? AND m.sent_at < ?) AS people_chatted, "
                 + "(SELECT COUNT(DISTINCT m.conversation_id) FROM messages m JOIN conversations c ON c.id = m.conversation_id "
                 + "   WHERE m.sender_id = u.id AND c.type = 'GROUP' AND m.sent_at >= ? AND m.sent_at < ?) AS groups_chatted "
-                + "FROM users u WHERE u.role = 'USER' AND (? IS NULL OR u.username LIKE ? OR u.full_name LIKE ?) "
+                + "FROM users u WHERE u.role = 'USER' AND (? = '' OR unaccent(u.username) ILIKE unaccent(?) "
+                + "OR unaccent(u.full_name) ILIKE unaccent(?)) "
                 + "ORDER BY u.full_name, u.id";
-        // Không có ngày thì lấy toàn bộ: dùng mốc rất xa thay cho NULL để 3 truy vấn con gọn hơn.
-        Timestamp start = Timestamp.valueOf((from == null ? LocalDate.of(1970, 1, 1) : from).atStartOfDay());
-        Timestamp end = Timestamp.valueOf((to == null ? LocalDate.of(9999, 1, 1) : to.plusDays(1)).atStartOfDay());
+        Timestamp start = startOf(from);
+        Timestamp end = endOf(to);
         return Db.query(sql, ps -> {
             for (int i = 1; i <= 6; i += 2) {
                 ps.setTimestamp(i, start);
@@ -220,14 +231,14 @@ public class AdminStatsDao {
 
     /** Các năm có lượt mở ứng dụng, năm mới nhất trước. */
     public List<Integer> findActivityYears() {
-        return Db.query("SELECT DISTINCT YEAR(opened_at) AS y FROM app_sessions ORDER BY y DESC",
+        return Db.query("SELECT DISTINCT EXTRACT(YEAR FROM opened_at) AS y FROM app_sessions ORDER BY y DESC",
                 null, rs -> rs.getInt("y"));
     }
 
     /** Số người có mở ứng dụng theo tháng của một năm (mở nhiều lần chỉ đếm 1). [0] là tháng 1. */
     public int[] countActiveUsersByMonth(int year) {
-        return monthly("SELECT MONTH(opened_at) AS m, COUNT(DISTINCT user_id) AS n FROM app_sessions "
-                + "WHERE YEAR(opened_at) = ? GROUP BY MONTH(opened_at)", year);
+        return monthly("SELECT EXTRACT(MONTH FROM opened_at) AS m, COUNT(DISTINCT user_id) AS n FROM app_sessions "
+                + "WHERE EXTRACT(YEAR FROM opened_at) = ? GROUP BY EXTRACT(MONTH FROM opened_at)", year);
     }
 
     // ------------------------------------------------------------------ nội bộ
@@ -242,18 +253,24 @@ public class AdminStatsDao {
         return months;
     }
 
-    /** Gắn 4 dấu ? của "(? IS NULL OR col >= ?) AND (? IS NULL OR col < ?)". Trả về vị trí ? kế tiếp. */
-    private static int bindRange(PreparedStatement ps, int i, LocalDate from, LocalDate to) throws SQLException {
-        Timestamp start = from == null ? null : Timestamp.valueOf(from.atStartOfDay());
-        Timestamp end = to == null ? null : Timestamp.valueOf(to.plusDays(1).atStartOfDay());  // < ngày_đến + 1 ngày
-        ps.setTimestamp(i, start);
-        ps.setTimestamp(i + 1, start);
-        ps.setTimestamp(i + 2, end);
-        ps.setTimestamp(i + 3, end);
-        return i + 4;
+    /** Mốc đầu khoảng: 00:00 ngày {@code from}, hoặc mốc rất xa trong quá khứ nếu không giới hạn. */
+    private static Timestamp startOf(LocalDate from) {
+        return Timestamp.valueOf((from == null ? LocalDate.of(1970, 1, 1) : from).atStartOfDay());
     }
 
-    /** Gắn 3 dấu ? của "(? IS NULL OR a LIKE ? OR b LIKE ?)". */
+    /** Mốc cuối khoảng (không lấy): 00:00 ngày {@code to + 1}, hoặc mốc rất xa trong tương lai. */
+    private static Timestamp endOf(LocalDate to) {
+        return Timestamp.valueOf((to == null ? LocalDate.of(9999, 1, 1) : to.plusDays(1)).atStartOfDay());
+    }
+
+    /** Gắn 2 dấu ? của "col >= ? AND col < ?" (ô "Đến" tính {@code < ngày_đến + 1 ngày}). Trả về vị trí ? kế tiếp. */
+    private static int bindRange(PreparedStatement ps, int i, LocalDate from, LocalDate to) throws SQLException {
+        ps.setTimestamp(i, startOf(from));
+        ps.setTimestamp(i + 1, endOf(to));
+        return i + 2;
+    }
+
+    /** Gắn 3 dấu ? của "(? = '' OR unaccent(a) ILIKE unaccent(?) OR unaccent(b) ILIKE unaccent(?))". */
     private static void bindKeyword(PreparedStatement ps, int i, String keyword) throws SQLException {
         String like = like(keyword);
         ps.setString(i, like);
@@ -261,10 +278,10 @@ public class AdminStatsDao {
         ps.setString(i + 2, like);
     }
 
-    /** "%từ khoá%" (đã thoát ký tự % _ \), hoặc null nếu không lọc. */
+    /** "%từ khoá%" (đã thoát ký tự % _ \), hoặc "" nếu không lọc. */
     private static String like(String keyword) {
         if (keyword == null || keyword.isBlank()) {
-            return null;
+            return "";
         }
         String escaped = keyword.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return "%" + escaped + "%";

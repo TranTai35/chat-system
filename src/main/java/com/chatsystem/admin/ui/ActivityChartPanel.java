@@ -1,26 +1,52 @@
 package com.chatsystem.admin.ui;
 
+import com.chatsystem.common.ui.Async;
+import com.chatsystem.service.Services;
+import com.chatsystem.service.StatsService;
+
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+
 /**
  * Admin 9. Biểu đồ số lượng người hoạt động theo năm.
- * Chọn năm, trục hoành là tháng, trục tung là số người có mở ứng dụng trong tháng.
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
- *
- * Đối chiếu CSDL (script/create_db.sql): "người hoạt động" là người có mở ứng dụng
- * trong tháng, lấy từ bảng app_sessions (opened_at). Một người mở nhiều lần chỉ đếm 1.
- * Phiên bản 2 dự kiến truy vấn (kết quả đổ vào setMonthlyData, tháng thiếu = 0):
- *   SELECT MONTH(opened_at) AS thang, COUNT(DISTINCT user_id) AS so_luong FROM app_sessions
- *   WHERE YEAR(opened_at) = ?   -- năm chọn ở yearBox
- *   GROUP BY MONTH(opened_at);
+ * Chọn năm rồi bấm "Xem": trục hoành là tháng, trục tung là số người có mở ứng dụng trong tháng
+ * (bảng app_sessions, một người mở nhiều lần trong tháng chỉ đếm 1).
+ * Danh sách năm lấy từ CSDL, không gõ cứng.
+ * Dữ liệu lấy qua {@link StatsService#activityYears()} và {@link StatsService#activeUsersByMonth(int)}.
  */
 public class ActivityChartPanel extends YearChartPanel {
 
+    private final StatsService statsService = Services.stats();
+
     public ActivityChartPanel() {
         super("Biểu đồ hoạt động theo năm", "Số người hoạt động");
-        loadMockData();
+
+        getViewButton().addActionListener(e -> loadChart());
+        // Mỗi lần mở màn: lấy lại danh sách năm (giữ năm đang chọn nếu còn), rồi vẽ biểu đồ năm đó
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                Async.run(statsService::activityYears, years -> {
+                    setYears(years);
+                    loadChart();
+                });
+            }
+        });
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1 (năm 2026, tới tháng 11, khớp script/sample_data.sql). */
-    private void loadMockData() {
-        setMonthlyData(2026, new int[]{1, 3, 4, 4, 5, 7, 7, 8, 14, 17, 19, 0});
+    /** Vẽ biểu đồ cho năm đang chọn ở ô Năm. */
+    private void loadChart() {
+        Integer year = getSelectedYear();
+        if (year == null) {
+            return;
+        }
+        getViewButton().setEnabled(false);
+        Async.run(() -> statsService.activeUsersByMonth(year), months -> {
+            setMonthlyData(year, months);
+            getViewButton().setEnabled(true);
+        }, error -> {
+            getViewButton().setEnabled(true);
+            Async.showError(error);
+        });
     }
 }

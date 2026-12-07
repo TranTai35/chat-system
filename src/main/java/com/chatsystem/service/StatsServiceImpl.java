@@ -127,10 +127,7 @@ public class StatsServiceImpl implements StatsService {
     /** Người dùng hoạt động trong khoảng ngày, lọc theo cột "Mở ứng dụng". */
     @Override
     public List<UserStats> listActiveUsers(String from, String to, String keyword, String operator, String count) {
-        LocalDate[] range = parseRange(from, to);
-        if (range[0] == null || range[1] == null) {
-            throw new ServiceException("Vui lòng nhập đủ ngày Từ và Đến.");
-        }
+        LocalDate[] range = parseRange(from, to);   // ô trống = không giới hạn (giống màn Người dùng mới)
         return filterByCount(dao.findUserActivity(range[0], range[1], keyword), UserStats::getAppOpens, operator, count);
     }
 

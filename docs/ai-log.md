@@ -144,23 +144,29 @@ Phần này được điền dần trong lúc làm Phiên bản 2. Mỗi ngườ
 
 ### B.2. Nguyễn Đặng Hoàng Khang (24127410)
 
-**Công cụ:** *(Khang điền: tên công cụ AI, dùng qua đâu, AI được quyền gì với repository.)*
+**Công cụ:** Claude (Claude Code) dùng qua một project trên claude.ai. AI đọc được repository, tạo nhánh `feature/khang-...`, commit, push và mở pull request bằng quyền GitHub Khang cấp; AI không merge vào `main` (Tài review và merge).
 
 #### Việc đã dùng AI hỗ trợ
 
+Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà lại cột cuối trước khi nộp.
+
 | Ngày | Việc | Cách dùng AI | Khang kiểm tra và quyết định |
 | --- | --- | --- | --- |
-|  |  |  |  |
-|  |  |  |  |
-|  |  |  |  |
+| 27/11 | Issue #37: câu SQL cho 8 màn admin, khung `AdminStatsDao`, `StatsService`, `GroupService`, `docs/notes/admin-queries.md` (PR #42) | AI viết code và chạy thử SQL trên MySQL với dữ liệu mẫu, gửi file cho Khang | Khang tự chép file vào máy, tự commit `bf424db` và tạo PR #42 |
+| 1/12 | Issue #43: nối A2 Danh sách đăng nhập, A3 Nhóm chat với CSDL (PR #46) | AI viết code, chạy thử giao diện với MySQL, commit `96fadc9` đứng tên Khang và mở PR theo yêu cầu của Khang | Khang yêu cầu AI commit và push; AI giải thích lại từng file cho Khang |
+| 3/12 | Issue #47: nối A4 Báo cáo spam (khoá tài khoản), A5 Người dùng mới, A6 Biểu đồ đăng ký; thêm hàm khoá dùng chung `UserService.setLocked` (PR #49) | Như trên, commit `b84f217` | *(Khang điền)* |
+| 7/12 | Issue #56: chuyển SQL thống kê sang PostgreSQL, màn đăng nhập admin, Đăng xuất, nối A7, A8, A9 | AI viết code, chạy thử với PostgreSQL 16 và máy chủ ở `mode=remote`, commit đứng tên Khang và mở PR | *(Khang điền)* |
 
 #### Cách kiểm soát
 
-- *(Khang điền: ai commit, ai push, commit có dòng `Co-Authored-By` hay không, ai merge.)*
+- Mỗi đợt làm trên một nhánh `feature/khang-...` riêng và qua pull request; Tài đọc diff, chạy thử rồi mới merge.
+- Commit AI tạo đứng tên Khang nhưng có dòng `Co-Authored-By: Claude` trong nội dung commit, nên `git log` phân biệt được phần AI làm. Commit `bf424db` (27/11) do Khang tự tạo.
+- Mô tả mỗi PR ghi các file đã sửa và cách thử với dữ liệu mẫu, kèm số dòng kết quả mong đợi để người review đối chiếu.
 
 #### Giới hạn đã gặp
 
-- *(Khang điền, hoặc ghi "chưa ghi nhận".)*
+- Ảnh chụp màn hình trong các lần thử do chương trình của AI chụp trong môi trường máy ảo, không phải chụp trên máy Khang.
+- *(Khang điền thêm nếu có.)*
 
 ### B.3. Nguyễn Trần Trung Nhân (24127476)
 

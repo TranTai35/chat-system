@@ -2,17 +2,19 @@
 
 Người viết: Nguyễn Đặng Hoàng Khang (24127410). Issue #37.
 
-Các câu dưới đây đã chạy đúng trên MySQL 8.0 với `script/create_db.sql` + `script/sample_data.sql` (CSDL trống, import lại từ đầu).
+**Cập nhật 7/12 (issue #56):** CSDL chuyển sang **PostgreSQL**. Các câu dưới đây đã chạy đúng trên PostgreSQL 16 với `script/create_db.sql` + `script/sample_data.sql` bản PostgreSQL của Nhân (CSDL trống, import lại từ đầu); số dòng kết quả giống hệt bản MySQL trước đó.
 Trong code, các câu này nằm ở `dao/AdminStatsDao.java` (dấu `?` thay cho giá trị); màn hình gọi `service/StatsService` hoặc `service/GroupService`, không gọi DAO trực tiếp.
 
 Quy ước chung:
 
 - Lọc khoảng ngày: `cột >= :tu` và `cột < :den + INTERVAL 1 DAY`, để không mất dữ liệu trong ngày cuối (ví dụ đăng nhập lúc 2026-11-20 09:20 vẫn nằm trong "Đến 2026-11-20"). Ô ngày để trống thì không giới hạn.
-- Tìm theo tên: `LIKE CONCAT('%', :tu_khoa, '%')`. Collation `utf8mb4_0900_ai_ci` nên không phân biệt hoa thường và dấu ("tai" khớp "Tài").
+- Tìm theo tên: `unaccent(cột) ILIKE unaccent('%' || :tu_khoa || '%')`, không phân biệt hoa thường và dấu ("tai" khớp "Tài", "duc" khớp "Đức"). MySQL trước đây tự làm việc này nhờ collation `ai_ci`; PostgreSQL cần extension `unaccent` (có trong `create_db.sql`).
+- Ô ngày hoặc từ khoá để trống: PostgreSQL không đoán được kiểu của `? IS NULL` khi tham số là null, nên trong Java ô ngày trống thay bằng mốc rất xa (1970-01-01 / 9999-01-01), từ khoá trống thay bằng chuỗi rỗng (`? = '' OR ...`).
+- `YEAR(x)`, `MONTH(x)` của MySQL đổi thành `EXTRACT(YEAR FROM x)`, `EXTRACT(MONTH FROM x)`; cột boolean so sánh bằng `= TRUE / FALSE` hoặc dùng trực tiếp.
 - Các màn thống kê người dùng (A5–A8) chỉ tính `role = 'USER'`, không tính tài khoản admin.
 - Kiểm tra dữ liệu nhập (sai định dạng ngày, "Từ" sau "Đến", ô số không phải số) nằm ở `StatsService` và báo lỗi tiếng Việt.
 
-Lưu ý khi import trên máy: chạy `mysql` với `--default-character-set=utf8mb4` (hoặc dùng MySQL Workbench), nếu không tiếng Việt có thể bị lỗi font và sắp xếp theo tên sai.
+Lưu ý khi import trên máy: xem `script/README.md` (Nhân). Trong PowerShell chạy `chcp 65001` trước để chữ Việt không lỗi.
 
 ## A2. Danh sách đăng nhập
 
@@ -20,7 +22,7 @@ Lưu ý khi import trên máy: chạy `mysql` với `--default-character-set=utf
 SELECT lh.id, lh.user_id, lh.login_at, u.username, u.full_name
 FROM login_history lh JOIN users u ON u.id = lh.user_id
 WHERE lh.login_at >= :tu AND lh.login_at < :den + INTERVAL 1 DAY
-  AND (u.username LIKE CONCAT('%', :tu_khoa, '%') OR u.full_name LIKE CONCAT('%', :tu_khoa, '%'))
+  AND (unaccent(u.username) ILIKE unaccent('%' || :tu_khoa || '%') OR unaccent(u.full_name) ILIKE unaccent('%' || :tu_khoa || '%'))
 ORDER BY lh.login_at DESC, lh.id DESC;
 ```
 
@@ -37,7 +39,7 @@ SELECT c.id, c.name, c.is_encrypted, c.created_at, cu.username AS creator,
        (SELECT COUNT(*) FROM conversation_members m WHERE m.conversation_id = c.id) AS member_count,
        (SELECT COUNT(*) FROM conversation_members m WHERE m.conversation_id = c.id AND m.role = 'ADMIN') AS admin_count
 FROM conversations c LEFT JOIN users cu ON cu.id = c.created_by
-WHERE c.type = 'GROUP' AND c.name LIKE CONCAT('%', :tu_khoa, '%')
+WHERE c.type = 'GROUP' AND unaccent(c.name) ILIKE unaccent('%' || :tu_khoa || '%')
 ORDER BY c.name, c.id;
 
 -- Dialog thành viên (bỏ điều kiện role) / dialog admin (giữ điều kiện role)
@@ -66,7 +68,7 @@ FROM spam_reports r
 JOIN users ru ON ru.id = r.reported_id
 JOIN users rp ON rp.id = r.reporter_id
 WHERE r.created_at >= :tu AND r.created_at < :den + INTERVAL 1 DAY
-  AND ru.username LIKE CONCAT('%', :tu_khoa, '%')
+  AND unaccent(ru.username) ILIKE unaccent('%' || :tu_khoa || '%')
 ORDER BY r.created_at DESC, r.id DESC;
 
 -- Nút "Khoá tài khoản" (StatsService.lockReportedUser, 1 transaction)
@@ -103,11 +105,11 @@ ORDER BY u.created_at DESC, u.id DESC;
 
 ```sql
 -- Danh sách năm cho ô chọn năm (thay cho 2026/2025/2024 gắn cứng)
-SELECT DISTINCT YEAR(created_at) AS y FROM users WHERE role = 'USER' ORDER BY y DESC;
+SELECT DISTINCT EXTRACT(YEAR FROM created_at) AS y FROM users WHERE role = 'USER' ORDER BY y DESC;
 
-SELECT MONTH(created_at) AS m, COUNT(*) AS n FROM users
-WHERE role = 'USER' AND YEAR(created_at) = :nam
-GROUP BY MONTH(created_at);
+SELECT EXTRACT(MONTH FROM created_at) AS m, COUNT(*) AS n FROM users
+WHERE role = 'USER' AND EXTRACT(YEAR FROM created_at) = :nam
+GROUP BY EXTRACT(MONTH FROM created_at);
 ```
 
 Kết quả: năm `2026, 2025`. Năm 2026 theo tháng 1 → 12: `1, 1, 1, 1, 1, 1, 1, 1, 5, 4, 3, 0` (tháng không có ai đăng ký tự điền 0 trong Java).
@@ -119,6 +121,7 @@ Năm 2025: `0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0` (hieult đăng ký 2025-11-20). 
 SELECT v.id, v.username, v.full_name, u.email, v.created_at, v.direct_friends, v.friends_with_fof
 FROM v_user_friend_counts v JOIN users u ON u.id = v.id
 WHERE u.role = 'USER'
+  AND (unaccent(v.username) ILIKE unaccent('%' || :tu_khoa || '%') OR unaccent(v.full_name) ILIKE unaccent('%' || :tu_khoa || '%'))
 ORDER BY v.full_name, v.id;
 ```
 
@@ -163,11 +166,27 @@ Ghi chú dữ liệu mẫu: phucvh có 0 lần mở ứng dụng trong 11/2026 n
 ## A9. Biểu đồ người hoạt động theo năm
 
 ```sql
-SELECT DISTINCT YEAR(opened_at) AS y FROM app_sessions ORDER BY y DESC;
+SELECT DISTINCT EXTRACT(YEAR FROM opened_at) AS y FROM app_sessions ORDER BY y DESC;
 
-SELECT MONTH(opened_at) AS m, COUNT(DISTINCT user_id) AS n FROM app_sessions
-WHERE YEAR(opened_at) = :nam
-GROUP BY MONTH(opened_at);
+SELECT EXTRACT(MONTH FROM opened_at) AS m, COUNT(DISTINCT user_id) AS n FROM app_sessions
+WHERE EXTRACT(YEAR FROM opened_at) = :nam
+GROUP BY EXTRACT(MONTH FROM opened_at);
 ```
 
 Kết quả: năm `2026, 2025`. Năm 2026 theo tháng 1 → 12: `1, 3, 4, 4, 5, 7, 7, 8, 14, 17, 19, 0`. Một người mở nhiều lần trong tháng chỉ đếm 1.
+
+## Đăng nhập admin và quyền trên máy chủ (issue #56)
+
+- `AdminApp` mở `AdminLoginFrame` trước. Đăng nhập gọi `Services.auth().login(username, password, User.Role.ADMIN)`; thành công thì `Session.start(user)` rồi mở `AdminMainFrame`. Đăng nhập admin không ghi `login_history` nên Danh sách đăng nhập (A2) chỉ có người dùng thường.
+- Mục "Đăng xuất" dưới menu gọi `Services.auth().logout(userId)`, `Session.end()` rồi quay về màn đăng nhập.
+- Ở `mode=remote`, máy chủ (`net/ServiceServer`) chỉ cho admin đã đăng nhập trên kết nối đó gọi `StatsService` và `GroupService.listGroups`; chưa đăng nhập thì báo "Bạn chưa đăng nhập.".
+
+Đã thử ngày 7/12 với PostgreSQL 16 + máy chủ (`ChatServerApp`) + `mode=remote`:
+
+| Thử | Kết quả |
+| --- | --- |
+| Gọi thống kê khi chưa đăng nhập | "Bạn chưa đăng nhập." |
+| `admin` / sai mật khẩu | "Tên đăng nhập hoặc mật khẩu không đúng." |
+| `taitp` / `123456` (không phải admin) | "Tài khoản này không có quyền quản trị." |
+| `admin` / `admin123` | Mở màn chính; 9 màn có dữ liệu: A2 247, A3 6, A4 10, A5 21, A7 21 (lọc > 3: 6), A8 21 (11/2026, mở ứng dụng > 2: 9), A6 và A9 có năm 2026, 2025 |
+| Đăng xuất | Quay về màn đăng nhập; gọi thống kê sau đó lại báo "Bạn chưa đăng nhập." |

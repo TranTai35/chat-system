@@ -1,17 +1,23 @@
 package com.chatsystem.admin.ui;
 
-import com.chatsystem.common.ui.PlaceholderPanel;
+import com.chatsystem.common.Session;
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.SidebarMenu;
 import com.chatsystem.common.ui.Theme;
+import com.chatsystem.service.AuthService;
+import com.chatsystem.service.Services;
+import com.chatsystem.user.ui.LogoutPanel;
 
 import javax.swing.*;
 import java.awt.*;
 
 /**
  * Cửa sổ chính phân hệ quản trị: menu bên trái, màn hình bên phải.
- * Làm xong màn hình nào thì thay PlaceholderPanel tương ứng bằng màn hình thật.
+ * Mở sau khi đăng nhập ở {@link AdminLoginFrame}; mục "Đăng xuất" quay lại màn đăng nhập.
  */
 public class AdminMainFrame extends JFrame {
+
+    private final AuthService authService = Services.auth();
 
     public AdminMainFrame() {
         super("Chat System - Quản trị");
@@ -37,10 +43,31 @@ public class AdminMainFrame extends JFrame {
         menu.addItem("Biểu đồ đăng ký", new RegistrationChartPanel());  // Khang
         menu.addItem("Biểu đồ hoạt động", new ActivityChartPanel());  // Khang
 
-        menu.addFooterItem("Đăng xuất", new PlaceholderPanel("Đăng xuất", "Khang"));
+        menu.addFooterItem("Đăng xuất", new LogoutPanel(this::logout));  // Khang
 
         getContentPane().setLayout(new BorderLayout());
         add(menu, BorderLayout.WEST);
         add(menu.getContentPanel(), BorderLayout.CENTER);
+    }
+
+    /**
+     * Đăng xuất: gọi {@code Services.auth().logout(userId)}, xoá {@link Session} rồi quay về màn đăng nhập.
+     * Lỗi mạng / CSDL khi ghi đăng xuất không chặn việc thoát (giống phân hệ người dùng).
+     */
+    private void logout() {
+        Runnable back = () -> {
+            Session.end();
+            new AdminLoginFrame().setVisible(true);
+            dispose();
+        };
+        if (!Session.isLoggedIn()) {
+            back.run();
+            return;
+        }
+        int userId = Session.currentUserId();
+        Async.run(() -> {
+            authService.logout(userId);
+            return null;
+        }, ok -> back.run(), error -> back.run());
     }
 }
