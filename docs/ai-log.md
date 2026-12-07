@@ -120,17 +120,27 @@ Phần này được điền dần trong lúc làm Phiên bản 2. Mỗi ngườ
 | 29/11, 1/12 | Review pull request của Khang và Nhân (#39, #42, #45, #46) | Claude đọc nhánh, đối chiếu với kế hoạch và quy ước, ghi chú chỗ lệch | Tài đọc ghi chú, quyết định merge hay yêu cầu sửa; tự merge trên GitHub |
 | 3/12 | Màn Quản lý người dùng (admin) nối CSDL (`AdminUserService`, `UserDao.findForAdmin`); review PR #49 của Khang | Claude viết mã, biên dịch thử toàn dự án, đọc và đánh giá PR #49 | Tài chạy `AdminApp`, thử lọc và sắp xếp; tự commit, tự tạo PR, tự merge |
 | 5/12 | Đối chiếu yêu cầu kỹ thuật của thầy (PostgreSQL, Spring Boot + TCP socket) với hiện trạng; đề xuất thiết kế và phân công lại | Claude đọc mã và báo cáo Phiên bản 1, đề xuất kiến trúc server socket và cách chuyển PostgreSQL | Tài hỏi lại thầy về yêu cầu bắt buộc, chốt hướng làm và phân công với nhóm |
+| 5/12 | Tách mỗi service thành interface và lớp cài đặt `XxxServiceImpl`, thêm `Services` để chọn chạy `local` hoặc `remote`; đổi 16 màn hình sang `Services.xxx()` (PR #53) | Claude viết script tách interface, viết `Services`, sửa các màn hình, biên dịch thử toàn dự án | Tài chạy `mvn -q compile`, mở `chat-user` và `chat-admin` thử đăng nhập và mở màn hình, tự commit, tự tạo và merge PR |
+| 5/12 | Gói `net` giao tiếp qua TCP socket: `Request`, `Response`, `PushEvent`, `Wire` (chỉ nhận lớp trong danh sách cho phép), `RemoteClient`, `ServiceServer`; các lớp `model` thành `Serializable` | Claude thiết kế giao thức và viết mã, viết chương trình thử 12 tình huống bằng service giả (đăng nhập song song 200 lượt, lỗi nghiệp vụ, `Optional`, đẩy tin, ngắt kết nối) | Tài đọc thiết kế, chạy lại bằng ứng dụng thật ở bước sau, quyết định giữ socket thuần theo yêu cầu thầy |
+| 5/12 | Máy chủ Spring Boot (`ChatServerApp`, `ServerConfig`), cấu hình `pom.xml` đóng gói `chat-server.jar`, loại Spring khỏi hai jar ứng dụng (`src/assembly/client.xml`) | Claude viết mã và cấu hình; không biên dịch được phần Spring vì môi trường của AI không có mạng, chỉ kiểm tra bằng bản giả | Tài chạy `mvn clean package`, bật `chat-server.jar`, đăng nhập `chat-user` qua socket và thấy log "Người dùng … vào/ra", thử đăng nhập sai và tắt máy chủ giữa chừng |
+| 5/12 | Lỗi cấu hình: `mode=remote` bị bỏ qua vì ký tự BOM đầu file; sửa `AppConfig` tự bỏ BOM | Claude suy ra nguyên nhân từ kết quả lệnh Tài gửi, viết sửa và thử với file có BOM | Tài tạo file cấu hình, chạy lại, xác nhận ứng dụng đã đi qua máy chủ |
+| 5/12 | Rà lại `main`: phát hiện máy chủ còn gửi mật khẩu băm của người khác và không kiểm tra quyền; sửa thành kiểm tra quyền theo kết nối và bỏ dữ liệu nhạy cảm khỏi kết quả | Claude đọc mã `main`, viết chương trình thử các kiểu dữ liệu qua bộ lọc socket, viết sửa và 19 kiểm tra | Tài chạy `chat-admin` thấy bị báo "Bạn chưa đăng nhập" (do admin chưa có màn đăng nhập, việc của Khang), quyết định chờ Khang thay vì làm tạm |
+| 5/12 | Chuyển `Db`, `DbException`, `UserDao`, `LoginDao`, `pom.xml` sang PostgreSQL (nhánh `feature/tai-postgres`, chưa vào `main` vì phải đợi cả nhóm chuyển xong) | Claude đổi cú pháp SQL, dựng PostgreSQL 16 thử trong môi trường của AI và chạy từng câu SQL đã đổi với bảng thử | Tài cài PostgreSQL 17, kiểm tra tìm tên không dấu (`unaccent`) với chữ Việt, tự commit và push nhánh; sẽ chạy thử đăng nhập khi có script của Nhân |
 
 #### Cách kiểm soát
 
 - Mọi commit và merge do Tài tự thực hiện trên máy của mình, đứng tên Tài. Lịch sử git không có dòng đồng tác giả của AI.
-- Repository gắn vào phiên làm việc với AI với quyền đọc. AI không tạo, sửa hay đóng issue, không push, không merge. Mọi issue và pull request do Tài tự tạo trên GitHub.
+- Repository gắn vào phiên làm việc với AI với quyền đọc trên GitHub. AI không tạo, sửa hay đóng issue, không push, không merge. Mọi issue và pull request do Tài tự tạo trên GitHub.
+- Từ 5/12, AI còn ghi file trực tiếp vào thư mục dự án trên máy Tài (qua kết nối với ứng dụng máy tính). AI không chạy `git commit`, `git push` hay `git merge`; Tài xem `git status` và `git diff` rồi mới commit.
 - Mọi đoạn mã do AI viết đều được Tài chạy thử trước khi commit.
 
 #### Giới hạn đã gặp
 
 - Một số lệnh AI chạy để sửa file trên máy Tài chỉ áp dụng một phần (ngày 3/12), làm file bị khai báo trùng và lỗi biên dịch; Tài báo lỗi, AI kiểm tra lại file thật trên máy và sửa.
 - AI chưa chạy được giao diện Swing; các bước thử trên giao diện (lọc, sắp xếp, đăng nhập) do Tài tự thực hiện.
+- Môi trường của AI không có mạng nên không tải được Spring Boot và không chạy được `mvn`; AI chỉ kiểm tra phần Spring bằng bản giả, còn biên dịch và chạy thật do Tài thực hiện (ngày 5/12). Cấu hình `pom.xml` đã qua `mvn clean package` trên máy Tài.
+- Bản máy chủ đầu tiên (5/12) tin hoàn toàn vào ứng dụng: gửi cả mật khẩu băm trong danh sách người dùng và không kiểm tra quyền. AI phát hiện khi rà lại `main` và sửa; trước khi sửa, lỗ hổng này chưa bị ai khai thác vì mặc định ứng dụng chạy `mode=local`.
+- AI từng viết hướng dẫn tạo file cấu hình bằng lệnh PowerShell cũ làm thêm ký tự BOM, khiến cấu hình `mode=remote` bị bỏ qua; Tài báo kết quả lệnh, AI tìm ra nguyên nhân và sửa mã đọc cấu hình.
 
 ### B.2. Nguyễn Đặng Hoàng Khang (24127410)
 

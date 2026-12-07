@@ -41,6 +41,13 @@ public class User implements java.io.Serializable, Cloneable {
         }
     }
 
+    /** Bản dùng để gửi cho người khác xem: bỏ cả mật khẩu băm lẫn khoá bí mật đã mã hoá. */
+    public User forOthers() {
+        User copy = withoutSecrets();
+        copy.privateKeyEnc = null;
+        return copy;
+    }
+
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
 
