@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Cửa duy nhất để nói chuyện với MySQL. Mọi DAO đều đi qua lớp này, không ai tự mở kết nối riêng.
+ * Cửa duy nhất để nói chuyện với CSDL PostgreSQL. Mọi DAO đều đi qua lớp này, không ai tự mở kết nối riêng.
  *
  * <p>Cách dùng trong DAO (luôn dùng dấu ? và {@code Binder}, không cộng chuỗi SQL):
  * <pre>{@code
@@ -58,26 +58,27 @@ public final class Db {
     /** URL kết nối, lấy từ db.host / db.port / db.name trong file cấu hình. */
     public static String url() {
         String host = AppConfig.get("db.host", "localhost");
-        int port = AppConfig.getInt("db.port", 3306);
+        int port = AppConfig.getInt("db.port", 5432);
         String name = AppConfig.get("db.name", "chat_system");
-        return "jdbc:mysql://" + host + ":" + port + "/" + name
-                + "?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true";
+        // stringtype=unspecified: chuỗi gửi lên được PostgreSQL tự hiểu theo kiểu của cột (ví dụ cột ENUM),
+        // nên DAO vẫn dùng setString như bình thường.
+        return "jdbc:postgresql://" + host + ":" + port + "/" + name + "?stringtype=unspecified";
     }
 
     /** Mở một kết nối mới. Người gọi phải đóng (dùng try-with-resources). */
     public static Connection getConnection() {
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
+            Class.forName("org.postgresql.Driver");
         } catch (ClassNotFoundException e) {
-            throw new DbException("Thiếu thư viện kết nối MySQL (mysql-connector-j).", e);
+            throw new DbException("Thiếu thư viện kết nối PostgreSQL (postgresql).", e);
         }
-        String user = AppConfig.get("db.user", "root");
+        String user = AppConfig.get("db.user", "postgres");
         String password = AppConfig.get("db.password", "");
         try {
             return DriverManager.getConnection(url(), user, password);
         } catch (SQLException e) {
             throw new DbException("Không kết nối được CSDL (" + url() + "): " + e.getMessage()
-                    + ". Hãy kiểm tra MySQL đang chạy và thông tin trong " + AppConfig.FILE_NAME
+                    + ". Hãy kiểm tra PostgreSQL đang chạy và thông tin trong " + AppConfig.FILE_NAME
                     + ". " + AppConfig.describeSource(), e);
         }
     }
@@ -155,7 +156,7 @@ public final class Db {
     }
 
     public static long insert(Connection c, String sql, Binder binder) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = c.prepareStatement(sql, new String[] {"id"})) {
             if (binder != null) {
                 binder.bind(ps);
             }
