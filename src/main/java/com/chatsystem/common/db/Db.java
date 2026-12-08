@@ -53,6 +53,14 @@ public final class Db {
     private Db() {
     }
 
+    static {
+        // Một số bản PostgreSQL không nhận tên múi giờ cũ "Asia/Saigon" mà Java trên Windows có thể báo,
+        // nên đổi sang tên chuẩn trước khi driver gửi lên máy chủ.
+        if ("Asia/Saigon".equals(java.util.TimeZone.getDefault().getID())) {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+        }
+    }
+
     // ------------------------------------------------------------------ kết nối
 
     /** URL kết nối, lấy từ db.host / db.port / db.name trong file cấu hình. */
