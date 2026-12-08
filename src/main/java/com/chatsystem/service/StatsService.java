@@ -55,7 +55,7 @@ public interface StatsService {
      */
     List<UserStats> listFriendCounts(String keyword, String operator, String count);
 
-    /** Người dùng hoạt động trong khoảng ngày, lọc theo cột "Mở ứng dụng". */
+    /** Người dùng hoạt động trong khoảng ngày (ô trống = không giới hạn), lọc theo cột "Mở ứng dụng". */
     List<UserStats> listActiveUsers(String from, String to, String keyword, String operator, String count);
 
     /** Các năm cho ô chọn năm của biểu đồ hoạt động. */
