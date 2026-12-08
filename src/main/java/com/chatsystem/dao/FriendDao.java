@@ -31,13 +31,15 @@ public class FriendDao {
 
     /**
      * Bạn bè của một người, xếp theo họ tên. {@code keyword} rỗng thì lấy tất cả,
-     * có thì lọc theo tên đăng nhập hoặc họ tên (chứa chuỗi, không phân biệt hoa thường và dấu).
+     * có thì lọc theo tên đăng nhập hoặc họ tên (chứa chuỗi, không phân biệt hoa thường và dấu:
+     * {@code unaccent(cột) ILIKE unaccent(?)}, cần extension unaccent trong create_db.sql).
      */
     public List<User> findFriends(int userId, String keyword) {
         String kw = keyword == null ? "" : keyword.trim();
         return Db.query(
                 "SELECT " + USER_COLUMNS + " FROM friendships f JOIN users u ON u.id = f.friend_id "
-                        + "WHERE f.user_id = ? AND (? = '' OR u.username LIKE ? OR u.full_name LIKE ?) "
+                        + "WHERE f.user_id = ? AND (? = '' OR unaccent(u.username) ILIKE unaccent(?) "
+                        + "OR unaccent(u.full_name) ILIKE unaccent(?)) "
                         + "ORDER BY u.full_name, u.username",
                 ps -> {
                     ps.setInt(1, userId);
@@ -141,9 +143,9 @@ public class FriendDao {
                 ps -> bindPair(ps, a, b));
     }
 
-    /** {@code blockerId} chặn {@code blockedId}. Đã chặn rồi thì bỏ qua. */
+    /** {@code blockerId} chặn {@code blockedId}. Đã chặn rồi thì bỏ qua (ON CONFLICT DO NOTHING). */
     public void insertBlock(Connection c, int blockerId, int blockedId) throws SQLException {
-        Db.update(c, "INSERT IGNORE INTO blocks (blocker_id, blocked_id) VALUES (?, ?)", ps -> {
+        Db.update(c, "INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?) ON CONFLICT DO NOTHING", ps -> {
             ps.setInt(1, blockerId);
             ps.setInt(2, blockedId);
         });

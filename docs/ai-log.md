@@ -164,23 +164,31 @@ Phần này được điền dần trong lúc làm Phiên bản 2. Mỗi ngườ
 
 ### B.3. Nguyễn Trần Trung Nhân (24127476)
 
-**Công cụ:** *(Nhân điền: tên công cụ AI, dùng qua đâu, AI được quyền gì với repository.)*
+**Công cụ:** Claude Code (Claude, Anthropic), giống Phiên bản 1: chạy trong ứng dụng Claude trên máy của Nhân, được đọc và ghi thư mục repository, chạy lệnh (biên dịch, Docker để dựng CSDL thử) và dùng GitHub CLI bằng tài khoản của Nhân. Không dùng công cụ AI nào khác.
 
 #### Việc đã dùng AI hỗ trợ
 
 | Ngày | Việc | Cách dùng AI | Nhân kiểm tra và quyết định |
 | --- | --- | --- | --- |
-|  |  |  |  |
-|  |  |  |  |
-|  |  |  |  |
+| 26/11 | Cột `users.last_seen` (tín hiệu còn sống) trong script, dữ liệu mẫu, ERD (issue #35, PR #38) | Claude sửa script, viết dữ liệu mẫu cho các trường hợp online / tắt ngang / chưa đăng nhập, xuất lại ảnh ERD | Chạy 2 script trên MySQL 8.4 (Docker), kiểm tra từng người mẫu online hay offline đúng quy tắc 3 phút |
+| 26/11 | Câu SQL bạn bè và chat, `FriendDao`, `MessageDao`, `FriendService`, `ChatService` (issue #36, PR #39) | Claude viết SQL, chạy thử trên dữ liệu mẫu, viết DAO và service theo khuôn `AuthService` của Tài, viết chương trình thử 34 ca | Đọc `docs/notes/friends-chat-queries.md`, xem số dòng từng câu; chương trình thử 34/34 ca đúng |
+| 1/12 | Màn Danh sách bạn bè nối CSDL: lọc, huỷ kết bạn, chặn, trạng thái online (issue #44, PR #45) | Claude viết mã màn hình và chương trình thử 13 ca (có tự bấm hộp thoại xác nhận) | Chạy thử trên MySQL thật, 13/13 ca đúng; yêu cầu bỏ dòng tác giả AI trong commit và PR từ đây (xem Cách kiểm soát) |
+| 4/12 | Màn Lời mời kết bạn, Bạn bè đang online, nút Kết bạn ở Tìm người, khung `GroupKeyService.rotateKey` (issue #48, PR #51) | Claude viết mã, chương trình thử 20 ca | Mở lại Docker để chạy thử trên MySQL, 20/20 ca đúng; ghi kết quả vào PR |
+| 6/12 | Chuyển `create_db.sql`, `sample_data.sql` sang PostgreSQL; đổi SQL trong `FriendDao`; cập nhật ERD và tài liệu (issue #57) | Claude đổi cú pháp (IDENTITY, TIMESTAMP, VARCHAR + CHECK, `unaccent`, `ON CONFLICT`, đặt lại bộ đếm), dựng PostgreSQL 14 bằng Docker, chạy 2 script và từng câu SQL của DAO với tham số không khai kiểu (giống `stringtype=unspecified` của Tài) | Đẩy 2 script lên trước 10:00 cho nhóm thử; đối chiếu số dòng từng bảng với bản MySQL, thử tìm không dấu / chữ hoa, đăng ký người mới không bị trùng `id` |
 
 #### Cách kiểm soát
 
-- *(Nhân điền: ai commit, ai push, commit có dòng `Co-Authored-By` hay không, ai merge.)*
+- Mỗi việc bắt đầu từ issue Tài giao trên GitHub; Nhân giao việc cho AI và xem kết quả trước khi đẩy lên.
+- Commit tạo trên máy của Nhân, đứng tên Nhân. 5 commit ngày 26/11 có dòng `Co-Authored-By: Claude`. Từ 1/12 Nhân yêu cầu commit và PR không ghi tài khoản AI nữa, nên việc có AI hỗ trợ được ghi đầy đủ ở bảng trên thay cho dòng đó.
+- Push, tạo pull request và comment trên GitHub do AI thực hiện bằng tài khoản Nhân khi Nhân yêu cầu. Merge vào `main` do Tài làm.
+- Script SQL chạy trên CSDL thật (MySQL 8.4, từ 6/12 là PostgreSQL 14, đều bằng Docker) trước khi đẩy; mã Java được biên dịch và chạy chương trình thử với CSDL.
 
 #### Giới hạn đã gặp
 
-- *(Nhân điền, hoặc ghi "chưa ghi nhận".)*
+- Chương trình thử do AI viết từng có kỳ vọng sai (26/11: quên rằng có lời mời theo chiều ngược lại; 4/12: quên rằng `huongvt` vừa đăng nhập thật nên đang online). Mã đúng, kỳ vọng sai; đã sửa kỳ vọng và chạy lại trên dữ liệu sạch. AI cũng từng báo nhầm số ca thử (22 thay vì 20) và đã đính chính.
+- 4/12 Docker không khởi động được, AI chỉ biên dịch được chứ chưa chạy thử; PR #51 ghi rõ điều này, chạy thử sau khi Nhân mở lại Docker.
+- 6/12 máy không có Maven nên AI không chạy được `mvn -q compile`; Nhân đồng ý cho tải driver PostgreSQL (kiểm tra mã SHA-1 với Maven Central) để AI biên dịch phần cần thiết bằng `javac` và chạy chương trình thử 49 ca (đăng nhập, đăng ký, bạn bè, lời mời, online, tin nhắn) trên PostgreSQL: 49/49 đúng. Giao diện Swing chưa chạy với CSDL mới.
+- Khi chạy thử phát hiện Java trên Windows báo múi giờ `Asia/Saigon` (tên cũ), PostgreSQL bản Docker (Debian) không nhận nên từ chối kết nối; chạy với `-Duser.timezone=Asia/Ho_Chi_Minh` thì được. Đã ghi vào `script/README.md` và báo Tài (phần `Db`).
 
 ## Kiểm tra trước khi nộp
 

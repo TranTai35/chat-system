@@ -2,9 +2,10 @@
 -- Chat System - Dữ liệu mẫu
 -- Người phụ trách: Nguyễn Trần Trung Nhân (24127476)
 --
--- Chạy SAU create_db.sql, trên CSDL vừa tạo (bảng còn trống):
---   mysql -u root -p < script/create_db.sql
---   mysql -u root -p chat_system < script/sample_data.sql
+-- Chạy SAU create_db.sql, trên CSDL vừa tạo (bảng còn trống). Hệ quản trị: PostgreSQL 14 trở lên.
+--   psql -U postgres -d chat_system -f script/create_db.sql
+--   psql -U postgres -d chat_system -f script/sample_data.sql
+-- Trong PowerShell có chữ Việt: chạy "chcp 65001" trước, hoặc đặt PGCLIENTENCODING=UTF8.
 --
 -- Mật khẩu mẫu (băm SHA-256, cột password_hash):
 --   - admin            : admin123
@@ -21,38 +22,39 @@
 --   - 2 nhóm mã hoá (id 11, 15), 2 user bị khoá (minhlq, trangnh)
 --   - minhlq bị báo cáo 3 lần; trangnh, ducnm 2 lần
 --   - Đăng ký mới trải từ 11/2025 đến 11/2026; lịch sử đăng nhập và lượt mở
---     ứng dụng trải đều các tháng (sinh tự động ở mục 9)
+--     ứng dụng trải đều các tháng (sinh tự động ở mục 6)
+-- Bảng có khoá tự tăng được chèn id cụ thể, nên cuối script (mục 8) đặt lại bộ đếm.
 -- =====================================================================
 
-USE chat_system;
+BEGIN;   -- lỗi ở bất kỳ câu nào thì không chèn gì cả
 
 -- ---------------------------------------------------------------------
 -- 1. Người dùng (22 tài khoản: 1 admin + 21 user)
 -- ---------------------------------------------------------------------
 INSERT INTO users (id, username, password_hash, full_name, address, dob, gender, email, role,
                    is_locked, is_online, created_at) VALUES
-(1,  'admin',    SHA2('admin123', 256), 'Quản trị hệ thống',       '227 Nguyễn Văn Cừ, Q5, TP.HCM',     '1990-01-01', 'OTHER',  'admin@chatsystem.local', 'ADMIN', FALSE, FALSE, '2025-12-01 08:00:00'),
-(2,  'taitp',    SHA2('123456', 256),   'Trần Phước Tài',          '227 Nguyễn Văn Cừ, Q5, TP.HCM',     '2006-05-03', 'MALE',   'tai@example.com',   'USER', FALSE, TRUE,  '2026-09-01 09:15:00'),
-(3,  'khangndh', SHA2('123456', 256),   'Nguyễn Đặng Hoàng Khang', '12 Lê Lợi, Q1, TP.HCM',             '2006-02-14', 'MALE',   'khang@example.com', 'USER', FALSE, FALSE, '2026-09-02 10:20:00'),
-(4,  'nhanntt',  SHA2('123456', 256),   'Nguyễn Trần Trung Nhân',  '45 Võ Văn Tần, Q3, TP.HCM',         '2006-08-21', 'MALE',   'nhan@example.com',  'USER', FALSE, TRUE,  '2026-09-02 20:05:00'),
-(5,  'lanpt',    SHA2('123456', 256),   'Phạm Thị Lan',            '8 Trần Hưng Đạo, Q1, TP.HCM',       '2005-11-30', 'FEMALE', 'lan@example.com',   'USER', FALSE, TRUE,  '2026-09-15 14:30:00'),
-(6,  'minhlq',   SHA2('123456', 256),   'Lê Quang Minh',           '90 Điện Biên Phủ, Bình Thạnh',      '2004-07-09', 'MALE',   'minh@example.com',  'USER', TRUE,  FALSE, '2026-09-20 11:00:00'),
-(7,  'huongvt',  SHA2('123456', 256),   'Võ Thu Hương',            '33 Phan Xích Long, Phú Nhuận',      '2006-01-18', 'FEMALE', 'huong@example.com', 'USER', FALSE, FALSE, '2026-10-03 16:45:00'),
-(8,  'baodq',    SHA2('123456', 256),   'Đỗ Quốc Bảo',             '102 Cách Mạng Tháng 8, Q10',        '2005-04-25', 'MALE',   'bao@example.com',   'USER', FALSE, FALSE, '2026-10-11 08:10:00'),
-(9,  'trangnh',  SHA2('123456', 256),   'Nguyễn Hà Trang',         '5 Hoàng Văn Thụ, Tân Bình',         '2006-12-02', 'FEMALE', 'trang@example.com', 'USER', TRUE,  FALSE, '2026-10-18 19:25:00'),
-(10, 'ducnm',    SHA2('123456', 256),   'Ngô Minh Đức',            '71 Nguyễn Thị Minh Khai, Q3',       '2005-03-12', 'MALE',   'duc@example.com',   'USER', FALSE, TRUE,  '2026-10-29 07:50:00'),
-(11, 'anhht',    SHA2('123456', 256),   'Hoàng Tuấn Anh',          '16 Lý Thường Kiệt, Q11',            '2006-06-06', 'MALE',   'anh@example.com',   'USER', FALSE, FALSE, '2026-11-05 13:05:00'),
-(12, 'myltk',    SHA2('123456', 256),   'Lê Thị Kiều My',          '28 Nguyễn Trãi, Q5',                '2006-09-27', 'FEMALE', 'my@example.com',    'USER', FALSE, TRUE,  '2026-11-10 21:40:00'),
-(13, 'phucvh',   SHA2('123456', 256),   'Vũ Hoàng Phúc',           '64 Pasteur, Q1',                    '2004-10-15', 'MALE',   'phuc@example.com',  'USER', FALSE, FALSE, '2026-11-14 06:30:00'),
-(14, 'thaonp',   SHA2('123456', 256),   'Nguyễn Phương Thảo',      '19 Nguyễn Huệ, Q1',                 '2006-03-08', 'FEMALE', 'thao@example.com',  'USER', FALSE, FALSE, '2026-01-12 10:00:00'),
-(15, 'quanlm',   SHA2('123456', 256),   'Lâm Minh Quân',           '77 Lạc Long Quân, Q11',             '2005-08-19', 'MALE',   'quan@example.com',  'USER', FALSE, TRUE,  '2026-02-08 15:20:00'),
-(16, 'vyhn',     SHA2('123456', 256),   'Huỳnh Ngọc Vy',           '210 Nguyễn Thị Thập, Q7',           '2006-11-11', 'FEMALE', 'vy@example.com',    'USER', FALSE, FALSE, '2026-03-03 09:40:00'),
-(17, 'khoapd',   SHA2('123456', 256),   'Phan Đăng Khoa',          '3 Võ Thị Sáu, Q3',                  '2005-12-24', 'MALE',   'khoa@example.com',  'USER', FALSE, FALSE, '2026-04-21 18:15:00'),
-(18, 'linhtt',   SHA2('123456', 256),   'Trần Thuỳ Linh',          '150 Hai Bà Trưng, Q1',              '2006-04-02', 'FEMALE', 'linh@example.com',  'USER', FALSE, TRUE,  '2026-05-16 12:00:00'),
-(19, 'namvh',    SHA2('123456', 256),   'Võ Hải Nam',              '41 Cộng Hoà, Tân Bình',             '2004-02-29', 'MALE',   'nam@example.com',   'USER', FALSE, FALSE, '2026-06-09 17:35:00'),
-(20, 'tuanpm',   SHA2('123456', 256),   'Phạm Minh Tuấn',          '88 Lê Văn Sỹ, Q3',                  '2005-05-20', 'MALE',   'tuan@example.com',  'USER', FALSE, FALSE, '2026-07-19 08:55:00'),
-(21, 'quynhnt',  SHA2('123456', 256),   'Nguyễn Thị Quỳnh',        '9 Nguyễn Văn Linh, Q7',             '2007-01-15', 'FEMALE', 'quynh@example.com', 'USER', FALSE, FALSE, '2026-08-27 20:10:00'),
-(22, 'hieult',   SHA2('123456', 256),   'Lê Trung Hiếu',           '60 Âu Cơ, Tân Phú',                 '2005-07-07', 'MALE',   'hieu@example.com',  'USER', FALSE, FALSE, '2025-11-20 09:30:00');
+(1,  'admin',    encode(sha256('admin123'), 'hex'), 'Quản trị hệ thống',       '227 Nguyễn Văn Cừ, Q5, TP.HCM',     '1990-01-01', 'OTHER',  'admin@chatsystem.local', 'ADMIN', FALSE, FALSE, '2025-12-01 08:00:00'),
+(2,  'taitp',    encode(sha256('123456'), 'hex'), 'Trần Phước Tài',          '227 Nguyễn Văn Cừ, Q5, TP.HCM',     '2006-05-03', 'MALE',   'tai@example.com',   'USER', FALSE, TRUE,  '2026-09-01 09:15:00'),
+(3,  'khangndh', encode(sha256('123456'), 'hex'), 'Nguyễn Đặng Hoàng Khang', '12 Lê Lợi, Q1, TP.HCM',             '2006-02-14', 'MALE',   'khang@example.com', 'USER', FALSE, FALSE, '2026-09-02 10:20:00'),
+(4,  'nhanntt',  encode(sha256('123456'), 'hex'), 'Nguyễn Trần Trung Nhân',  '45 Võ Văn Tần, Q3, TP.HCM',         '2006-08-21', 'MALE',   'nhan@example.com',  'USER', FALSE, TRUE,  '2026-09-02 20:05:00'),
+(5,  'lanpt',    encode(sha256('123456'), 'hex'), 'Phạm Thị Lan',            '8 Trần Hưng Đạo, Q1, TP.HCM',       '2005-11-30', 'FEMALE', 'lan@example.com',   'USER', FALSE, TRUE,  '2026-09-15 14:30:00'),
+(6,  'minhlq',   encode(sha256('123456'), 'hex'), 'Lê Quang Minh',           '90 Điện Biên Phủ, Bình Thạnh',      '2004-07-09', 'MALE',   'minh@example.com',  'USER', TRUE,  FALSE, '2026-09-20 11:00:00'),
+(7,  'huongvt',  encode(sha256('123456'), 'hex'), 'Võ Thu Hương',            '33 Phan Xích Long, Phú Nhuận',      '2006-01-18', 'FEMALE', 'huong@example.com', 'USER', FALSE, FALSE, '2026-10-03 16:45:00'),
+(8,  'baodq',    encode(sha256('123456'), 'hex'), 'Đỗ Quốc Bảo',             '102 Cách Mạng Tháng 8, Q10',        '2005-04-25', 'MALE',   'bao@example.com',   'USER', FALSE, FALSE, '2026-10-11 08:10:00'),
+(9,  'trangnh',  encode(sha256('123456'), 'hex'), 'Nguyễn Hà Trang',         '5 Hoàng Văn Thụ, Tân Bình',         '2006-12-02', 'FEMALE', 'trang@example.com', 'USER', TRUE,  FALSE, '2026-10-18 19:25:00'),
+(10, 'ducnm',    encode(sha256('123456'), 'hex'), 'Ngô Minh Đức',            '71 Nguyễn Thị Minh Khai, Q3',       '2005-03-12', 'MALE',   'duc@example.com',   'USER', FALSE, TRUE,  '2026-10-29 07:50:00'),
+(11, 'anhht',    encode(sha256('123456'), 'hex'), 'Hoàng Tuấn Anh',          '16 Lý Thường Kiệt, Q11',            '2006-06-06', 'MALE',   'anh@example.com',   'USER', FALSE, FALSE, '2026-11-05 13:05:00'),
+(12, 'myltk',    encode(sha256('123456'), 'hex'), 'Lê Thị Kiều My',          '28 Nguyễn Trãi, Q5',                '2006-09-27', 'FEMALE', 'my@example.com',    'USER', FALSE, TRUE,  '2026-11-10 21:40:00'),
+(13, 'phucvh',   encode(sha256('123456'), 'hex'), 'Vũ Hoàng Phúc',           '64 Pasteur, Q1',                    '2004-10-15', 'MALE',   'phuc@example.com',  'USER', FALSE, FALSE, '2026-11-14 06:30:00'),
+(14, 'thaonp',   encode(sha256('123456'), 'hex'), 'Nguyễn Phương Thảo',      '19 Nguyễn Huệ, Q1',                 '2006-03-08', 'FEMALE', 'thao@example.com',  'USER', FALSE, FALSE, '2026-01-12 10:00:00'),
+(15, 'quanlm',   encode(sha256('123456'), 'hex'), 'Lâm Minh Quân',           '77 Lạc Long Quân, Q11',             '2005-08-19', 'MALE',   'quan@example.com',  'USER', FALSE, TRUE,  '2026-02-08 15:20:00'),
+(16, 'vyhn',     encode(sha256('123456'), 'hex'), 'Huỳnh Ngọc Vy',           '210 Nguyễn Thị Thập, Q7',           '2006-11-11', 'FEMALE', 'vy@example.com',    'USER', FALSE, FALSE, '2026-03-03 09:40:00'),
+(17, 'khoapd',   encode(sha256('123456'), 'hex'), 'Phan Đăng Khoa',          '3 Võ Thị Sáu, Q3',                  '2005-12-24', 'MALE',   'khoa@example.com',  'USER', FALSE, FALSE, '2026-04-21 18:15:00'),
+(18, 'linhtt',   encode(sha256('123456'), 'hex'), 'Trần Thuỳ Linh',          '150 Hai Bà Trưng, Q1',              '2006-04-02', 'FEMALE', 'linh@example.com',  'USER', FALSE, TRUE,  '2026-05-16 12:00:00'),
+(19, 'namvh',    encode(sha256('123456'), 'hex'), 'Võ Hải Nam',              '41 Cộng Hoà, Tân Bình',             '2004-02-29', 'MALE',   'nam@example.com',   'USER', FALSE, FALSE, '2026-06-09 17:35:00'),
+(20, 'tuanpm',   encode(sha256('123456'), 'hex'), 'Phạm Minh Tuấn',          '88 Lê Văn Sỹ, Q3',                  '2005-05-20', 'MALE',   'tuan@example.com',  'USER', FALSE, FALSE, '2026-07-19 08:55:00'),
+(21, 'quynhnt',  encode(sha256('123456'), 'hex'), 'Nguyễn Thị Quỳnh',        '9 Nguyễn Văn Linh, Q7',             '2007-01-15', 'FEMALE', 'quynh@example.com', 'USER', FALSE, FALSE, '2026-08-27 20:10:00'),
+(22, 'hieult',   encode(sha256('123456'), 'hex'), 'Lê Trung Hiếu',           '60 Âu Cơ, Tân Phú',                 '2005-07-07', 'MALE',   'hieu@example.com',  'USER', FALSE, FALSE, '2025-11-20 09:30:00');
 
 -- Khoá công khai / khoá bí mật đã mã hoá (giá trị minh hoạ) cho thành viên các nhóm mã hoá.
 -- Phiên bản 2 sinh cặp khoá thật khi đăng ký.
@@ -85,7 +87,7 @@ INSERT INTO tmp_pairs (a, b) VALUES
 -- quynhnt (21) không có bạn
 
 INSERT INTO friendships (user_id, friend_id, created_at)
-SELECT p.a, p.b, GREATEST(ua.created_at, ub.created_at) + INTERVAL ((p.a + p.b) % 4 + 1) DAY
+SELECT p.a, p.b, GREATEST(ua.created_at, ub.created_at) + make_interval(days => (p.a + p.b) % 4 + 1)
   FROM tmp_pairs p
   JOIN users ua ON ua.id = p.a
   JOIN users ub ON ub.id = p.b;
@@ -93,7 +95,7 @@ SELECT p.a, p.b, GREATEST(ua.created_at, ub.created_at) + INTERVAL ((p.a + p.b) 
 INSERT INTO friendships (user_id, friend_id, created_at)
 SELECT friend_id, user_id, created_at FROM (SELECT * FROM friendships) f;
 
-DROP TEMPORARY TABLE tmp_pairs;
+DROP TABLE tmp_pairs;
 
 -- Lời mời kết bạn đang chờ
 INSERT INTO friend_requests (sender_id, receiver_id, created_at) VALUES
@@ -157,7 +159,7 @@ SELECT m.conv, m.uid, m.role, GREATEST(c.created_at, u.created_at)
   JOIN conversations c ON c.id = m.conv
   JOIN users u ON u.id = m.uid;
 
-DROP TEMPORARY TABLE tmp_members;
+DROP TABLE tmp_members;
 
 -- ---------------------------------------------------------------------
 -- 4. Tin nhắn
@@ -257,7 +259,7 @@ UPDATE conversation_members SET cleared_at = '2026-10-06 19:20:00'        -- huo
 
 -- nhanntt xoá 1 tin trong nhóm lớp phía mình
 INSERT INTO message_hidden (user_id, message_id, hidden_at)
-SELECT 4, id, '2026-10-29 07:00:00' FROM messages
+SELECT 4, id, TIMESTAMP '2026-10-29 07:00:00' FROM messages
  WHERE conversation_id = 12 AND content = 'Ai có đề cương ôn thi giữa kỳ không?';
 
 -- ---------------------------------------------------------------------
@@ -280,14 +282,13 @@ INSERT INTO spam_reports (reporter_id, reported_id, conversation_id, reason, sta
 -- Mỗi user mỗi tháng (từ lúc đăng ký) có 1-4 lượt; thời điểm tính theo công thức
 -- cố định nên chạy lại vẫn ra cùng dữ liệu. User bị khoá không còn lượt sau ngày khoá.
 -- ---------------------------------------------------------------------
-CREATE TEMPORARY TABLE tmp_sessions (user_id INT, opened_at DATETIME, minutes INT);
+CREATE TEMPORARY TABLE tmp_sessions (user_id INT, opened_at TIMESTAMP(0), minutes INT);
 
-INSERT INTO tmp_sessions (user_id, opened_at, minutes)
 WITH RECURSIVE
     months (idx, start_at) AS (
-        SELECT 0, CAST('2025-11-01 00:00:00' AS DATETIME)
+        SELECT 0, TIMESTAMP '2025-11-01 00:00:00'
         UNION ALL
-        SELECT idx + 1, start_at + INTERVAL 1 MONTH FROM months WHERE idx < 12
+        SELECT idx + 1, start_at + INTERVAL '1 month' FROM months WHERE idx < 12
     ),
     slots (n) AS (
         SELECT 1 UNION ALL SELECT n + 1 FROM slots WHERE n < 4
@@ -295,14 +296,15 @@ WITH RECURSIVE
     candidates AS (
         SELECT u.id AS user_id, u.created_at, u.is_locked,
                m.start_at
-                 + INTERVAL ((u.id * 7 + m.idx * 3 + s.n * 5) % 27) DAY
-                 + INTERVAL (7 + (u.id + s.n * 3) % 15) HOUR
-                 + INTERVAL ((u.id * 13 + s.n * 17) % 60) MINUTE AS t,
+                 + make_interval(days  => (u.id * 7 + m.idx * 3 + s.n * 5) % 27,
+                                 hours => 7 + (u.id + s.n * 3) % 15,
+                                 mins  => (u.id * 13 + s.n * 17) % 60) AS t,
                15 + (u.id * s.n * 7) % 120 AS minutes
           FROM users u
           CROSS JOIN months m
           JOIN slots s ON s.n <= 1 + (u.id + m.idx) % 4
     )
+INSERT INTO tmp_sessions (user_id, opened_at, minutes)
 SELECT user_id, t, minutes
   FROM candidates
  WHERE t >= created_at
@@ -311,7 +313,7 @@ SELECT user_id, t, minutes
 
 -- Hôm nay: các user đang online có 1 lượt mở ứng dụng chưa đóng
 INSERT INTO tmp_sessions (user_id, opened_at, minutes)
-SELECT id, '2026-11-20 07:30:00' + INTERVAL (id * 11 % 120) MINUTE, NULL
+SELECT id, TIMESTAMP '2026-11-20 07:30:00' + make_interval(mins => id * 11 % 120), NULL
   FROM users WHERE is_online = TRUE;
 
 INSERT INTO login_history (user_id, login_at, ip_address)
@@ -322,20 +324,21 @@ SELECT user_id, opened_at, CONCAT('192.168.1.', 10 + user_id)
 -- Lượt mở ứng dụng chỉ tính phân hệ người dùng (admin dùng ứng dụng quản trị)
 INSERT INTO app_sessions (user_id, opened_at, closed_at)
 SELECT s.user_id, s.opened_at,
-       CASE WHEN s.minutes IS NULL THEN NULL ELSE s.opened_at + INTERVAL s.minutes MINUTE END
+       CASE WHEN s.minutes IS NULL THEN NULL ELSE s.opened_at + make_interval(mins => s.minutes) END
   FROM tmp_sessions s
   JOIN users u ON u.id = s.user_id AND u.role = 'USER'
  ORDER BY s.opened_at;
 
-DROP TEMPORARY TABLE tmp_sessions;
+DROP TABLE tmp_sessions;
 
 -- ---------------------------------------------------------------------
 -- 7. Tín hiệu "còn sống" (users.last_seen)
--- Online khi is_online = 1 AND last_seen >= NOW() - INTERVAL 3 MINUTE.
+-- Online khi is_online AND last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes'.
 -- ---------------------------------------------------------------------
 -- Offline: lần cuối thấy là lúc đóng lượt mở ứng dụng gần nhất (admin: lần đăng nhập gần nhất)
 UPDATE users u
    SET last_seen = (SELECT MAX(h.login_at) FROM login_history h WHERE h.user_id = u.id);
+-- GREATEST của PostgreSQL bỏ qua NULL (người chưa có lượt mở ứng dụng giữ nguyên last_seen)
 UPDATE users u
    SET last_seen = GREATEST(last_seen, (SELECT MAX(s.closed_at) FROM app_sessions s WHERE s.user_id = u.id))
  WHERE EXISTS (SELECT 1 FROM app_sessions s WHERE s.user_id = u.id AND s.closed_at IS NOT NULL);
@@ -343,8 +346,23 @@ UPDATE users u
 -- Online: đang mở ứng dụng nên last_seen là lúc chạy script. Nếu không có ứng dụng thật
 -- gửi tín hiệu thì sau 3 phút những người này thành offline, đúng như khi ứng dụng bị tắt ngang.
 -- Muốn demo ai online thì đăng nhập bằng tài khoản đó.
-UPDATE users SET last_seen = NOW(3) WHERE is_online = TRUE AND id <> 10;
+UPDATE users SET last_seen = LOCALTIMESTAMP(3) WHERE is_online = TRUE AND id <> 10;
 
 -- ducnm: ứng dụng bị tắt ngang lúc 09:45 ngày 20/11 (is_online vẫn TRUE, lượt mở ứng dụng chưa đóng)
 -- nhưng không còn tín hiệu nên tính là offline. Đăng nhập lại thì đóng lượt cũ tại last_seen.
 UPDATE users SET last_seen = '2026-11-20 09:45:00.000' WHERE id = 10;
+
+-- ---------------------------------------------------------------------
+-- 8. Đặt lại bộ đếm khoá tự tăng
+-- Các dòng trên chèn id cụ thể (users, conversations) mà bộ đếm IDENTITY không tự nhảy theo,
+-- nên nếu không đặt lại thì lần đăng ký / tạo nhóm tiếp theo sẽ báo trùng id.
+-- Đặt cho mọi bảng có khoá tự tăng để chắc chắn.
+-- ---------------------------------------------------------------------
+SELECT setval(pg_get_serial_sequence('users', 'id'),         (SELECT MAX(id) FROM users));
+SELECT setval(pg_get_serial_sequence('login_history', 'id'), (SELECT MAX(id) FROM login_history));
+SELECT setval(pg_get_serial_sequence('app_sessions', 'id'),  (SELECT MAX(id) FROM app_sessions));
+SELECT setval(pg_get_serial_sequence('conversations', 'id'), (SELECT MAX(id) FROM conversations));
+SELECT setval(pg_get_serial_sequence('messages', 'id'),      (SELECT MAX(id) FROM messages));
+SELECT setval(pg_get_serial_sequence('spam_reports', 'id'),  (SELECT MAX(id) FROM spam_reports));
+
+COMMIT;
