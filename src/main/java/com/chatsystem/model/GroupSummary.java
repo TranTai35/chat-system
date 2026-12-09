@@ -14,6 +14,7 @@ public class GroupSummary implements java.io.Serializable {
     private String creatorUsername;
     private int memberCount;
     private int adminCount;
+    private boolean viewerAdmin;
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
@@ -36,4 +37,12 @@ public class GroupSummary implements java.io.Serializable {
 
     public int getAdminCount() { return adminCount; }
     public void setAdminCount(int adminCount) { this.adminCount = adminCount; }
+
+    /**
+     * Người đang đăng nhập có là admin của nhóm này không (để màn Quản lý nhóm bật/tắt nút).
+     * Chỉ có nghĩa với kết quả của {@code GroupService.listMyGroups / createGroup / renameGroup / addMembers};
+     * màn admin A3 không dùng.
+     */
+    public boolean isViewerAdmin() { return viewerAdmin; }
+    public void setViewerAdmin(boolean viewerAdmin) { this.viewerAdmin = viewerAdmin; }
 }
