@@ -1,7 +1,9 @@
 package com.chatsystem.server;
 
 import com.chatsystem.common.config.AppConfig;
+import com.chatsystem.dao.LoginDao;
 import com.chatsystem.net.ServiceServer;
+import com.chatsystem.service.PushPublisher;
 import com.chatsystem.service.AdminUserService;
 import com.chatsystem.service.AdminUserServiceImpl;
 import com.chatsystem.service.AuthService;
@@ -102,6 +104,19 @@ public class ServerConfig {
                 .register(ChatService.class, chat)
                 .register(StatsService.class, stats)
                 .register(GroupService.class, group);
+        // Service báo "đẩy sự kiện cho người này" qua PushPublisher; máy chủ gắn đường đẩy thật tại đây.
+        PushPublisher.setSink((userId, event) -> {
+            boolean sent = server.push(userId, event);
+            LOG.info("Đẩy {} cho người dùng {}: {}", event.type(), userId, sent ? "đã gửi" : "đang offline");
+        });
+        try {
+            int reset = new LoginDao().resetAllOffline();
+            if (reset > 0) {
+                LOG.info("Đặt {} tài khoản về offline (lần chạy trước máy chủ tắt đột ngột)", reset);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("Không đặt lại được trạng thái online lúc khởi động", e);
+        }
         LOG.info("Máy chủ chat mở cổng {}", port);
         return server;
     }

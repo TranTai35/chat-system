@@ -75,6 +75,18 @@ public final class Services {
         return type.cast(service);
     }
 
+    /**
+     * Đăng ký nhận sự kiện máy chủ đẩy xuống (ví dụ {@code PushEvent.NEW_MESSAGE} có payload là {@code Message}).
+     * Chạy {@code mode=local} thì không có gì được đẩy, hàm này không làm gì (khung chat vẫn hỏi mỗi giây).
+     * Hàm nghe được gọi ở luồng đọc socket, không phải luồng Swing: cập nhật giao diện phải qua
+     * {@code SwingUtilities.invokeLater}.
+     */
+    public static void addPushListener(java.util.function.Consumer<com.chatsystem.net.PushEvent> listener) {
+        if (isRemote()) {
+            client().addPushListener(listener);
+        }
+    }
+
     private static <T> T remote(Class<T> type) {
         return client().proxy(type);
     }

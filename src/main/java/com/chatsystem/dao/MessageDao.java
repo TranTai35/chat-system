@@ -25,6 +25,13 @@ public class MessageDao {
                 ps -> ps.setString(1, privateKey), rs -> rs.getInt("id"));
     }
 
+    /** Mã của mọi thành viên trong cuộc chat. */
+    public List<Integer> memberIds(int conversationId) {
+        return Db.query("SELECT user_id FROM conversation_members WHERE conversation_id = ?",
+                ps -> ps.setInt(1, conversationId),
+                rs -> rs.getInt(1));
+    }
+
     public boolean isMember(int conversationId, int userId) {
         return Db.queryOne("SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?",
                 ps -> {

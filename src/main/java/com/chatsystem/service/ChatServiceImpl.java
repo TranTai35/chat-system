@@ -4,6 +4,7 @@ import com.chatsystem.common.Session;
 import com.chatsystem.dao.MessageDao;
 import com.chatsystem.model.Conversation;
 import com.chatsystem.model.Message;
+import com.chatsystem.net.PushEvent;
 
 import java.util.List;
 import java.util.Optional;
@@ -80,6 +81,12 @@ public class ChatServiceImpl implements ChatService {
         m.setSenderId(me);
         m.setContent(text);
         m.setId(messageDao.insert(m));
+        m.setSentAt(java.time.LocalDateTime.now());
+
+        // Báo cho các thành viên khác (đang online) có tin mới; người gửi đã nhận tin qua kết quả trả về.
+        List<Integer> others = new java.util.ArrayList<>(messageDao.memberIds(conversationId));
+        others.remove(Integer.valueOf(me));
+        PushPublisher.toUsers(others, new PushEvent(PushEvent.NEW_MESSAGE, m));
         return m;
     }
 

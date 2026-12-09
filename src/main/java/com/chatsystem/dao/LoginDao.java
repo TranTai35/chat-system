@@ -45,6 +45,11 @@ public class LoginDao {
     }
 
     /** Đặt cờ online và ghi tín hiệu "còn sống" = bây giờ (cả khi đăng nhập lẫn đăng xuất). */
+    /** Khi máy chủ khởi động chưa có ai kết nối: đặt mọi tài khoản về offline (phòng lần trước máy chủ tắt đột ngột). */
+    public int resetAllOffline() {
+        return Db.update("UPDATE users SET is_online = FALSE WHERE is_online", null);
+    }
+
     public void setOnline(Connection c, int userId, boolean online) throws SQLException {
         Db.update(c, "UPDATE users SET is_online = ?, last_seen = LOCALTIMESTAMP(3) WHERE id = ?", ps -> {
             ps.setBoolean(1, online);
