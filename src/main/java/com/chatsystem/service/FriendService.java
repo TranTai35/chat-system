@@ -4,6 +4,7 @@ import com.chatsystem.common.Session;
 import com.chatsystem.dao.FriendDao;
 import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.FriendRequest;
+import com.chatsystem.model.PersonResult;
 import com.chatsystem.model.User;
 import java.util.List;
 
@@ -69,4 +70,18 @@ public interface FriendService {
      * @throws ServiceException chặn chính mình
      */
     void block(int userId);
+
+    /**
+     * Tìm người (màn Tìm người) theo tên đăng nhập hoặc họ tên, không phân biệt hoa thường và dấu, tối đa 50 người.
+     * Không có chính mình, không có admin, không có người đã chặn mình. Từ khoá rỗng thì trả về danh sách rỗng.
+     */
+    List<PersonResult> searchPeople(String keyword);
+
+    /**
+     * Báo cáo spam một người (admin xem ở màn Báo cáo spam). Lý do bắt buộc, tối đa 255 ký tự.
+     *
+     * @throws ServiceException báo cáo chính mình, lý do trống hoặc quá dài, không có người này,
+     *                          hoặc đã có báo cáo về người này đang chờ admin xử lý
+     */
+    void reportSpam(int userId, String reason);
 }

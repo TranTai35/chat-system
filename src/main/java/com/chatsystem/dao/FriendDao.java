@@ -1,7 +1,9 @@
 package com.chatsystem.dao;
 
 import com.chatsystem.common.db.Db;
+import com.chatsystem.model.Conversation;
 import com.chatsystem.model.FriendRequest;
+import com.chatsystem.model.PersonResult;
 import com.chatsystem.model.User;
 
 import java.sql.Connection;
@@ -149,6 +151,66 @@ public class FriendDao {
             ps.setInt(1, blockerId);
             ps.setInt(2, blockedId);
         });
+    }
+
+    /**
+     * Tìm người cho màn Tìm người: theo tên đăng nhập hoặc họ tên (chứa chuỗi, không phân biệt hoa thường và dấu).
+     * Chỉ lấy tài khoản USER còn hoạt động, bỏ chính mình và bỏ những người <b>đã chặn mình</b>
+     * (họ không hiện ra, để người bị chặn không tìm lại được). Người mình đã chặn vẫn hiện với quan hệ BLOCKED.
+     * Tối đa 50 dòng.
+     */
+    public List<PersonResult> searchPeople(int me, String keyword) {
+        String like = "%" + keyword.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return Db.query(
+                "SELECT u.id, u.username, u.full_name, CASE "
+                        + "WHEN EXISTS (SELECT 1 FROM friendships f WHERE f.user_id = ? AND f.friend_id = u.id) THEN 'FRIEND' "
+                        + "WHEN EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = ? AND b.blocked_id = u.id) THEN 'BLOCKED' "
+                        + "WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.sender_id = ? AND r.receiver_id = u.id) THEN 'REQUEST_SENT' "
+                        + "WHEN EXISTS (SELECT 1 FROM friend_requests r WHERE r.sender_id = u.id AND r.receiver_id = ?) THEN 'REQUEST_RECEIVED' "
+                        + "ELSE 'NONE' END AS relation "
+                        + "FROM users u WHERE u.id <> ? AND u.role = 'USER' AND NOT u.is_locked "
+                        + "AND NOT EXISTS (SELECT 1 FROM blocks x WHERE x.blocker_id = u.id AND x.blocked_id = ?) "
+                        + "AND (unaccent(u.username) ILIKE unaccent(?) OR unaccent(u.full_name) ILIKE unaccent(?)) "
+                        + "ORDER BY u.full_name, u.username LIMIT 50",
+                ps -> {
+                    for (int i = 1; i <= 6; i++) {
+                        ps.setInt(i, me);
+                    }
+                    ps.setString(7, like);
+                    ps.setString(8, like);
+                },
+                rs -> {
+                    PersonResult p = new PersonResult();
+                    p.setId(rs.getInt("id"));
+                    p.setUsername(rs.getString("username"));
+                    p.setFullName(rs.getString("full_name"));
+                    p.setRelation(PersonResult.Relation.valueOf(rs.getString("relation")));
+                    return p;
+                });
+    }
+
+    // ------------------------------------------------------------------ báo cáo spam
+
+    /** Người báo cáo đã có một báo cáo chưa xử lý về người này chưa. */
+    public boolean hasPendingSpamReport(int reporterId, int reportedId) {
+        return Db.queryOne("SELECT 1 FROM spam_reports WHERE reporter_id = ? AND reported_id = ? AND status = 'PENDING'",
+                ps -> {
+                    ps.setInt(1, reporterId);
+                    ps.setInt(2, reportedId);
+                },
+                rs -> 1).isPresent();
+    }
+
+    /** Thêm báo cáo spam (trạng thái PENDING). Gắn với cuộc chat riêng của 2 người nếu đã có. */
+    public void insertSpamReport(int reporterId, int reportedId, String reason) {
+        Db.update("INSERT INTO spam_reports (reporter_id, reported_id, conversation_id, reason) VALUES (?, ?, "
+                        + "(SELECT id FROM conversations WHERE type = 'PRIVATE' AND private_key = ?), ?)",
+                ps -> {
+                    ps.setInt(1, reporterId);
+                    ps.setInt(2, reportedId);
+                    ps.setString(3, Conversation.privateKeyOf(reporterId, reportedId));
+                    ps.setString(4, reason);
+                });
     }
 
     // ------------------------------------------------------------------ nội bộ

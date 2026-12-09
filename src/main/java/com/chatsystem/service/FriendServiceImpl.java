@@ -6,6 +6,7 @@ import com.chatsystem.common.db.DbException;
 import com.chatsystem.dao.FriendDao;
 import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.FriendRequest;
+import com.chatsystem.model.PersonResult;
 import com.chatsystem.model.User;
 
 import java.util.List;
@@ -23,6 +24,9 @@ import java.util.List;
  * (đợt 1), không tự viết lại điều kiện {@code is_online} / {@code last_seen}.
  */
 public class FriendServiceImpl implements FriendService {
+
+    /** Độ dài tối đa của lý do báo cáo (khớp cột {@code spam_reports.reason}). */
+    private static final int MAX_REPORT_REASON_LENGTH = 255;
 
     private final FriendDao friendDao;
     private final UserDao userDao;
@@ -160,6 +164,35 @@ public class FriendServiceImpl implements FriendService {
             friendDao.deleteRequestsBetween(c, me, userId);
             return null;
         });
+    }
+
+    @Override
+    public List<PersonResult> searchPeople(String keyword) {
+        String kw = keyword == null ? "" : keyword.trim();
+        if (kw.isEmpty()) {
+            return List.of();
+        }
+        return friendDao.searchPeople(Session.currentUserId(), kw);
+    }
+
+    @Override
+    public void reportSpam(int userId, String reason) {
+        int me = Session.currentUserId();
+        checkNotSelf(me, userId, "Không thể báo cáo chính mình.");
+        String text = reason == null ? "" : reason.strip();
+        if (text.isEmpty()) {
+            throw new ServiceException("Vui lòng nhập lý do báo cáo.");
+        }
+        if (text.length() > MAX_REPORT_REASON_LENGTH) {
+            throw new ServiceException("Lý do dài quá " + MAX_REPORT_REASON_LENGTH + " ký tự.");
+        }
+        userDao.findById(userId)
+                .filter(u -> u.getRole() == User.Role.USER)
+                .orElseThrow(() -> new ServiceException("Không tìm thấy người dùng này."));
+        if (friendDao.hasPendingSpamReport(me, userId)) {
+            throw new ServiceException("Bạn đã báo cáo người này, báo cáo đang chờ admin xem xét.");
+        }
+        friendDao.insertSpamReport(me, userId, text);
     }
 
     private static void checkNotSelf(int me, int other, String message) {

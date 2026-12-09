@@ -40,6 +40,9 @@ public class BaseTablePanel extends JPanel {
     /** Độ rộng mặc định mỗi cột; màn hình đổi riêng bằng setColumnWidth(). */
     public static final int DEFAULT_COLUMN_WIDTH = 100;
 
+    /** false: ô tìm không lọc bảng (xem {@link #setLocalSearchEnabled}). */
+    private boolean localSearchEnabled = true;
+
     public BaseTablePanel(String title, String[] columns) {
         super(new BorderLayout(0, Theme.PADDING));
         setBorder(UiUtil.padding(Theme.PADDING + 4));
@@ -150,6 +153,15 @@ public class BaseTablePanel extends JPanel {
         this.searchColumns = columns;
     }
 
+    /**
+     * Tắt (false) việc ô "Tìm kiếm" lọc các dòng đang hiện. Dùng cho màn mà việc tìm do máy chủ làm
+     * (ví dụ Tìm người: máy chủ tìm không phân biệt dấu, bộ lọc ở bảng thì có phân biệt dấu nên sẽ ẩn nhầm).
+     */
+    public void setLocalSearchEnabled(boolean enabled) {
+        this.localSearchEnabled = enabled;
+        applySearch();
+    }
+
     public void setSearchPlaceholder(String text) {
         searchField.putClientProperty("JTextField.placeholderText", text);
     }
@@ -221,7 +233,7 @@ public class BaseTablePanel extends JPanel {
 
     private void applySearch() {
         String text = searchField.getText().trim();
-        if (text.isEmpty()) {
+        if (!localSearchEnabled || text.isEmpty()) {
             sorter.setRowFilter(null);
         } else {
             sorter.setRowFilter(RowFilter.regexFilter("(?iu)" + Pattern.quote(text), searchColumns));
