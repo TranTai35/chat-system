@@ -1,7 +1,14 @@
 package com.chatsystem.user.ui;
 
+import com.chatsystem.common.Session;
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.Theme;
 import com.chatsystem.common.ui.UiUtil;
+import com.chatsystem.model.ConversationSummary;
+import com.chatsystem.net.PushEvent;
+import com.chatsystem.service.ChatService;
+import com.chatsystem.service.FriendService;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -10,28 +17,32 @@ import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.text.Normalizer;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Objects;
 
 /**
  * Người dùng. Màn "Tin nhắn": danh sách hội thoại bên trái + khung chat bên phải.
  * Dùng chung cho chat riêng và chat nhóm (xem docs/DESIGN.md mục 5.4).
  * <ul>
- *   <li>Trái (300px): tìm hội thoại, danh sách hội thoại (chấm online / biểu tượng nhóm / ổ khoá nhóm mã hoá),
- *       nút + Tạo nhóm</li>
+ *   <li>Trái (300px): tìm hội thoại, danh sách hội thoại (chấm online / biểu tượng nhóm / ổ khoá nhóm mã hoá,
+ *       tin cuối, giờ, số tin chưa đọc), nút + Tạo nhóm</li>
  *   <li>Header: tên, trạng thái hoặc "Đã mã hoá" + số thành viên, nút tìm trong cuộc chat, menu ⋮
  *       (Xoá toàn bộ lịch sử, Báo cáo spam, Chặn với chat riêng / Quản lý nhóm với chat nhóm)</li>
- *   <li>Thanh tìm trong cuộc chat: tô vàng kết quả, nút ↑ ↓ chuyển kết quả</li>
- *   <li>Tin nhắn: bong bóng bo góc, của mình bên phải (xanh), người khác bên trái (xám);
- *       chuột phải 1 tin -> "Xoá tin nhắn"</li>
- *   <li>Ô nhập: nút Gợi ý (LLM), ô nhập tin, nút Gửi</li>
+ *   <li>Thanh tìm trong cuộc chat: tô vàng kết quả</li>
+ *   <li>Tin nhắn chia theo ngày; bong bóng của mình bên phải (xanh), người khác bên trái (xám);
+ *       chuột phải 1 tin -> "Xoá tin nhắn" (phía mình)</li>
+ *   <li>Ô nhập: nút Gợi ý (LLM), ô nhập tin (Enter để gửi), nút Gửi</li>
  * </ul>
- * Dữ liệu (Phiên bản 2): conversations, conversation_members, messages (trừ message_hidden và trước cleared_at).
- * Phiên bản 1: giao diện + dữ liệu giả. Chỉ có các thao tác giao diện (chọn hội thoại, mở/đóng thanh tìm,
- * mở menu ⋮); gửi tin, xoá, chặn... gắn sự kiện ở Phiên bản 2 qua các getter.
+ * Dữ liệu qua {@link ChatService}. Tin mới: chạy {@code mode=remote} thì máy chủ đẩy
+ * {@code PushEvent.NEW_MESSAGE} xuống và tin hiện ngay; chạy {@code mode=local} thì hỏi mỗi giây (dự phòng).
  */
 public class ChatPanel extends JPanel {
 
@@ -39,13 +50,27 @@ public class ChatPanel extends JPanel {
     public static final int HEADER_HEIGHT = 56;
     /** Bong bóng tin nhắn rộng tối đa 60% khung chat. */
     public static final double BUBBLE_MAX_RATIO = 0.6;
+    /** mode=local: hỏi tin mới mỗi giây. */
+    public static final int POLL_MS = 1000;
+    /**
+     * Làm mới danh sách hội thoại (chấm online, tin cuối, số chưa đọc) định kỳ. mode=remote có kênh đẩy báo tin mới
+     * nên chỉ cần thưa; mode=local không có kênh đẩy nên làm mới dày hơn.
+     */
+    public static final int LIST_REFRESH_REMOTE_MS = 15_000;
+    public static final int LIST_REFRESH_LOCAL_MS = 3_000;
 
     private static final int ICON_SIZE = 16;
+    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("dd/MM");
+
+    private final ChatService chatService = Services.chat();
+    private final FriendService friendService = Services.friend();
 
     // ----- Cột trái: danh sách hội thoại -----
     private final JTextField conversationSearchField = UiUtil.textField("Tìm hội thoại", 20);
-    private final DefaultListModel<Conversation> conversationModel = new DefaultListModel<>();
-    private final JList<Conversation> conversationList = new JList<>(conversationModel);
+    private final DefaultListModel<ConversationSummary> conversationModel = new DefaultListModel<>();
+    private final JList<ConversationSummary> conversationList = new JList<>(conversationModel);
     private final JButton createGroupButton = UiUtil.button("+ Tạo nhóm");
 
     // ----- Header cuộc chat -----
@@ -81,8 +106,22 @@ public class ChatPanel extends JPanel {
     private final JMenuItem blockItem = dangerItem("Chặn");
     private final JMenuItem manageGroupItem = new JMenuItem("Quản lý nhóm");
 
-    /** Tin nhắn giả của từng hội thoại (Phiên bản 2 thay bằng truy vấn bảng messages). */
-    private final Map<String, List<Message>> mockMessages = new LinkedHashMap<>();
+    // ----- Trạng thái -----
+    /** Mọi hội thoại vừa tải; {@link #conversationModel} là phần khớp ô tìm hội thoại. */
+    private List<ConversationSummary> conversations = new ArrayList<>();
+    /** Cuộc chat đang mở (null nếu chưa chọn). */
+    private ConversationSummary current;
+    /** Tin của cuộc chat đang mở, theo thứ tự id. */
+    private final List<com.chatsystem.model.Message> messages = new ArrayList<>();
+    private long lastMessageId;
+    /** Đang hỏi tin mới (mode=local), tránh chồng 2 lượt hỏi. */
+    private boolean polling;
+    /** Hội thoại cần chọn sau lần tải danh sách tới (mở từ màn khác). */
+    private Integer pendingSelectId;
+    private String pendingSelectTitle;
+    private String pendingKeyword;
+    /** Đang tự đổi lựa chọn trong danh sách (sau khi tải lại), không mở lại cuộc chat. */
+    private boolean adjustingSelection;
 
     public ChatPanel() {
         super(new BorderLayout());
@@ -93,37 +132,61 @@ public class ChatPanel extends JPanel {
         add(buildConversationPane(), BorderLayout.WEST);
         add(buildChatPane(), BorderLayout.CENTER);
 
-        // Thao tác giao diện (không đụng dữ liệu): chọn hội thoại, mở/đóng thanh tìm, menu ⋮
         conversationList.addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && conversationList.getSelectedValue() != null) {
-                showConversation(conversationList.getSelectedValue());
+            ConversationSummary c = conversationList.getSelectedValue();
+            if (!e.getValueIsAdjusting() && !adjustingSelection && c != null
+                    && (current == null || current.getId() != c.getId())) {
+                openConversation(c);
             }
         });
+        conversationSearchField.getDocument().addDocumentListener(onChange(this::applyConversationFilter));
         searchButton.addActionListener(e -> setSearchVisible(!searchBar.isVisible()));
         closeSearchButton.addActionListener(e -> setSearchVisible(false));
         moreButton.addActionListener(e -> moreMenu.show(moreButton, 0, moreButton.getHeight()));
+        searchField.getDocument().addDocumentListener(onChange(this::applySearch));
 
-        // Mở các dialog (Phiên bản 1: chỉ để xem giao diện, các nút trong dialog chưa xử lý)
+        sendButton.addActionListener(e -> sendMessage());
+        messageField.addActionListener(e -> sendMessage());   // Enter để gửi
+        deleteMessageItem.addActionListener(e -> deleteMessage());
+        clearHistoryItem.addActionListener(e -> clearHistory());
+        reportSpamItem.addActionListener(e -> reportSpam());
+        blockItem.addActionListener(e -> blockOther());
+
+        // Nhóm: dialog của Khang (tạo / quản lý nhóm)
         createGroupButton.addActionListener(e -> new CreateGroupDialog(owner()).setVisible(true));
         manageGroupItem.addActionListener(e -> {
-            Conversation c = conversationList.getSelectedValue();
-            if (c != null) {
-                new ManageGroupDialog(owner(), c.name()).setVisible(true);
+            if (current != null && current.isGroup()) {
+                new ManageGroupDialog(owner(), current.getTitle()).setVisible(true);
             }
-        });
-        reportSpamItem.addActionListener(e -> {
-            Conversation c = conversationList.getSelectedValue();
-            if (c != null) {
-                new ReportSpamDialog(owner(), mockUsername(c.name()), c.name()).setVisible(true);
-            }
-        });
-        searchField.getDocument().addDocumentListener(new DocumentListener() {
-            public void insertUpdate(DocumentEvent e) { applySearch(); }
-            public void removeUpdate(DocumentEvent e) { applySearch(); }
-            public void changedUpdate(DocumentEvent e) { applySearch(); }
         });
 
-        loadMockData();
+        // Tin mới máy chủ đẩy xuống (mode=remote). Hàm nghe chạy ở luồng socket -> cập nhật giao diện qua EDT.
+        Services.addPushListener(event -> {
+            if (PushEvent.NEW_MESSAGE.equals(event.type())
+                    && event.payload() instanceof com.chatsystem.model.Message m) {
+                SwingUtilities.invokeLater(() -> onIncomingMessage(m));
+            } else if (PushEvent.PRESENCE_CHANGED.equals(event.type())) {
+                SwingUtilities.invokeLater(this::reloadConversations);
+            }
+        });
+        // mode=local: không có kênh đẩy, hỏi tin mới mỗi giây
+        if (!Services.isRemote()) {
+            new Timer(POLL_MS, e -> pollNewMessages()).start();
+        }
+        new Timer(Services.isRemote() ? LIST_REFRESH_REMOTE_MS : LIST_REFRESH_LOCAL_MS, e -> {
+            if (isShowing()) {
+                reloadConversations();
+            }
+        }).start();
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                reloadConversations();
+            }
+        });
+
+        showEmptyChat();
+        reloadConversations();
     }
 
     // ================= Dựng giao diện =================
@@ -211,6 +274,7 @@ public class ChatPanel extends JPanel {
 
         searchBar.add(searchField, BorderLayout.CENTER);
         searchBar.add(buttons, BorderLayout.EAST);
+        searchBar.setVisible(false);
         return searchBar;
     }
 
@@ -230,56 +294,105 @@ public class ChatPanel extends JPanel {
         return bar;
     }
 
-    // ================= Hiển thị hội thoại =================
+    // ================= Danh sách hội thoại =================
 
-    /** Đổi header, menu ⋮ và tin nhắn theo hội thoại được chọn. */
-    private void showConversation(Conversation c) {
-        nameLabel.setText(c.name());
-        if (c.group()) {
-            statusLabel.setVisible(c.encrypted());
-            statusLabel.setIcon(ChatIcons.lock(14, Theme.WARNING));
-            statusLabel.setText("Đã mã hoá");
-            statusLabel.setForeground(Theme.WARNING);
-            membersLabel.setText(c.members() + " thành viên");
-            membersLabel.setVisible(true);
-        } else {
-            statusLabel.setVisible(true);
-            statusLabel.setIcon(null);
-            statusLabel.setText("● " + StatusCellRenderer.of(c.online()));
-            statusLabel.setForeground(c.online() ? Theme.ONLINE : Theme.OFFLINE);
-            membersLabel.setVisible(false);
+    /** Tải lại danh sách hội thoại (luồng nền), giữ cuộc chat đang mở. */
+    public void reloadConversations() {
+        if (!Session.isLoggedIn()) {
+            return;
         }
-
-        // Menu ⋮: chat nhóm có Quản lý nhóm; chat riêng có Báo cáo spam và Chặn
-        moreMenu.removeAll();
-        if (c.group()) {
-            moreMenu.add(manageGroupItem);
-            moreMenu.addSeparator();
-            moreMenu.add(clearHistoryItem);
-        } else {
-            moreMenu.add(clearHistoryItem);
-            moreMenu.add(reportSpamItem);
-            moreMenu.add(blockItem);
-        }
-
-        messageList.setMessages(mockMessages.getOrDefault(c.name(), List.of()), c.group());
-        applySearch();
-        scrollToBottom();
+        Async.run(chatService::listConversations, this::showConversations, err -> { });
     }
 
-    private void setSearchVisible(boolean visible) {
-        searchBar.setVisible(visible);
-        if (visible) {
-            searchField.requestFocusInWindow();
+    private void showConversations(List<ConversationSummary> list) {
+        conversations = list;
+        if (current != null) {
+            for (ConversationSummary c : list) {
+                if (c.getId() == current.getId()) {
+                    current = c;   // cập nhật chấm online / số thành viên trên header
+                    updateHeader();
+                    break;
+                }
+            }
         }
-        applySearch();
+        applyConversationFilter();
+
+        // Mở hội thoại đang chờ (bấm "Nhắn tin" ở màn khác, hoặc kết quả tìm tin nhắn)
+        ConversationSummary target = null;
+        for (ConversationSummary c : list) {
+            if ((pendingSelectId != null && c.getId() == pendingSelectId)
+                    || (pendingSelectTitle != null && c.getTitle().equals(pendingSelectTitle))) {
+                target = c;
+                break;
+            }
+        }
+        if (target != null) {
+            pendingSelectId = null;
+            pendingSelectTitle = null;
+            conversationSearchField.setText("");
+            if (pendingKeyword != null && !pendingKeyword.isEmpty()) {
+                searchField.setText(pendingKeyword);
+                searchBar.setVisible(true);
+                jumpToMatch = true;
+            }
+            pendingKeyword = null;
+            if (current != null && current.getId() == target.getId()) {
+                applySearch();
+                scrollToBottom();
+            } else {
+                openConversation(target);
+            }
+            selectInList(target.getId());
+            messageField.requestFocusInWindow();
+        }
     }
 
-    /** Tô vàng chuỗi cần tìm trong các bong bóng và cập nhật số kết quả. */
-    private void applySearch() {
-        String query = searchBar.isVisible() ? searchField.getText().trim() : "";
-        int total = messageList.highlight(query);
-        searchCountLabel.setText(query.isEmpty() ? "" : (total == 0 ? "0/0" : "1/" + total));
+    /** Lọc danh sách theo ô "Tìm hội thoại" (không phân biệt hoa thường, có dấu hay không dấu). */
+    private void applyConversationFilter() {
+        String q = fold(conversationSearchField.getText().trim());
+        adjustingSelection = true;
+        try {
+            conversationModel.clear();
+            for (ConversationSummary c : conversations) {
+                if (q.isEmpty() || fold(c.getTitle()).contains(q)
+                        || (c.getOtherUsername() != null && fold(c.getOtherUsername()).contains(q))) {
+                    conversationModel.addElement(c);
+                }
+            }
+            if (current != null) {
+                selectInList(current.getId());
+            }
+        } finally {
+            adjustingSelection = false;
+        }
+    }
+
+    private void selectInList(int conversationId) {
+        boolean old = adjustingSelection;
+        adjustingSelection = true;
+        try {
+            for (int i = 0; i < conversationModel.size(); i++) {
+                if (conversationModel.get(i).getId() == conversationId) {
+                    conversationList.setSelectedIndex(i);
+                    conversationList.ensureIndexIsVisible(i);
+                    return;
+                }
+            }
+            conversationList.clearSelection();
+        } finally {
+            adjustingSelection = old;
+        }
+    }
+
+    /**
+     * Mở chat riêng với 1 người (bấm "Nhắn tin" ở màn Bạn bè đang online, Tìm người).
+     * Hai người chưa chat lần nào thì tạo cuộc chat mới trong CSDL.
+     */
+    public void openPrivateChat(int userId) {
+        Async.run(() -> chatService.openPrivateConversation(userId), id -> {
+            pendingSelectId = id;
+            reloadConversations();
+        });
     }
 
     /**
@@ -287,40 +400,293 @@ public class ChatPanel extends JPanel {
      * Dùng khi bấm 1 kết quả ở màn "Tìm trong tin nhắn".
      */
     public void openConversation(String name, String keyword) {
-        for (int i = 0; i < conversationModel.size(); i++) {
-            if (conversationModel.get(i).name().equals(name)) {
-                jumpToMatch = true;
-                searchField.setText(keyword == null ? "" : keyword);
-                searchBar.setVisible(true);
-                if (conversationList.getSelectedIndex() == i) {
-                    showConversation(conversationModel.get(i));
-                } else {
-                    conversationList.setSelectedIndex(i);   // gọi showConversation qua listener
-                }
-                conversationList.ensureIndexIsVisible(i);
-                return;
+        pendingSelectTitle = name;
+        pendingKeyword = keyword;
+        reloadConversations();
+    }
+
+    // ================= Cuộc chat đang mở =================
+
+    /** Mở 1 cuộc chat: đổi header, menu ⋮, tải lịch sử và đánh dấu đã đọc. */
+    private void openConversation(ConversationSummary c) {
+        current = c;
+        messages.clear();
+        lastMessageId = 0;
+        setInputEnabled(true);
+        updateHeader();   // sau setInputEnabled: nhóm mã hoá thì tắt ô nhập
+        messageList.setLines(List.of(), false);
+
+        int convId = c.getId();
+        Async.run(() -> chatService.loadMessages(convId, 0), list -> {
+            if (current == null || current.getId() != convId) {
+                return;   // đã chuyển sang cuộc chat khác
+            }
+            messages.clear();
+            appendMessages(list);
+            markRead(convId);
+        }, err -> {
+            Async.showError(err);
+            reloadConversations();
+        });
+        messageField.requestFocusInWindow();
+    }
+
+    private void showEmptyChat() {
+        current = null;
+        nameLabel.setText("Chọn một cuộc trò chuyện");
+        statusLabel.setVisible(false);
+        membersLabel.setVisible(false);
+        moreButton.setEnabled(false);
+        searchButton.setEnabled(false);
+        setInputEnabled(false);
+        messageList.setLines(List.of(), false);
+    }
+
+    private void updateHeader() {
+        ConversationSummary c = current;
+        nameLabel.setText(c.getTitle());
+        moreButton.setEnabled(true);
+        searchButton.setEnabled(true);
+        if (c.isGroup()) {
+            statusLabel.setVisible(c.isEncrypted());
+            statusLabel.setIcon(ChatIcons.lock(14, Theme.WARNING));
+            statusLabel.setText("Đã mã hoá");
+            statusLabel.setForeground(Theme.WARNING);
+            membersLabel.setText(c.getMemberCount() + " thành viên");
+            membersLabel.setVisible(true);
+        } else {
+            statusLabel.setVisible(true);
+            statusLabel.setIcon(null);
+            statusLabel.setText("● " + StatusCellRenderer.of(c.isOtherOnline()));
+            statusLabel.setForeground(c.isOtherOnline() ? Theme.ONLINE : Theme.OFFLINE);
+            membersLabel.setVisible(false);
+        }
+
+        // Menu ⋮: chat nhóm có Quản lý nhóm; chat riêng có Báo cáo spam và Chặn
+        moreMenu.removeAll();
+        if (c.isGroup()) {
+            moreMenu.add(manageGroupItem);
+            moreMenu.addSeparator();
+            moreMenu.add(clearHistoryItem);
+        } else {
+            moreMenu.add(clearHistoryItem);
+            if (c.getOtherUserId() != null) {
+                moreMenu.add(reportSpamItem);
+                moreMenu.add(blockItem);
             }
         }
+        // Nhóm mã hoá: tin phải mã hoá ở máy người gửi, làm ở đợt mã hoá nhóm
+        boolean canSend = !(c.isGroup() && c.isEncrypted());
+        messageField.setEnabled(canSend);
+        sendButton.setEnabled(canSend);
+        messageField.setToolTipText(canSend ? null : "Nhóm mã hoá chưa gửi được tin ở phiên bản này");
+    }
+
+    private void setInputEnabled(boolean enabled) {
+        messageField.setEnabled(enabled);
+        sendButton.setEnabled(enabled);
+        suggestButton.setEnabled(enabled);
     }
 
     /**
-     * Mở chat riêng với 1 người (bấm "Nhắn tin" ở màn Bạn bè đang online). Đã có trong danh sách
-     * hội thoại thì chọn, chưa có thì thêm 1 hội thoại trống lên đầu.
-     * Tin nhắn thật và tạo hội thoại trong CSDL làm ở đợt chat riêng (ChatService).
+     * Thêm các tin mới (bỏ tin đã có theo id), xếp lại theo id, vẽ lại khung chat và cuộn xuống cuối.
+     * Tin đẩy xuống có thể tới không theo thứ tự (tin của mình trả về trước tin người kia gửi sớm hơn),
+     * nên không chỉ so với id cuối mà kiểm tra trùng rồi sắp xếp.
      */
-    public void openPrivateChat(String name, boolean online) {
-        for (int i = 0; i < conversationModel.size(); i++) {
-            Conversation c = conversationModel.get(i);
-            if (!c.group() && c.name().equals(name)) {
-                conversationList.setSelectedIndex(i);
-                conversationList.ensureIndexIsVisible(i);
-                return;
+    private void appendMessages(List<com.chatsystem.model.Message> list) {
+        boolean added = false;
+        for (com.chatsystem.model.Message m : list) {
+            if (messages.stream().noneMatch(x -> x.getId() == m.getId())) {
+                messages.add(m);
+                lastMessageId = Math.max(lastMessageId, m.getId());
+                added = true;
             }
         }
-        conversationModel.add(0, Conversation.privateChat(name, online, "", ""));
-        conversationList.setSelectedIndex(0);
-        conversationList.ensureIndexIsVisible(0);
-        messageField.requestFocusInWindow();
+        if (added) {
+            messages.sort(java.util.Comparator.comparingLong(com.chatsystem.model.Message::getId));
+        }
+        if (added || list.isEmpty()) {
+            renderMessages();
+        }
+    }
+
+    /** Dựng lại các dòng hiển thị: chèn dòng ngày ("Hôm nay", "Hôm qua", dd/MM/yyyy) khi sang ngày mới. */
+    private void renderMessages() {
+        int me = Session.currentUserId();
+        boolean group = current != null && current.isGroup();
+        List<Line> lines = new ArrayList<>();
+        LocalDate lastDay = null;
+        for (com.chatsystem.model.Message m : messages) {
+            LocalDate day = m.getSentAt() == null ? null : m.getSentAt().toLocalDate();
+            if (day != null && !day.equals(lastDay)) {
+                lines.add(Line.day(dayLabel(day)));
+                lastDay = day;
+            }
+            boolean mine = Objects.equals(m.getSenderId(), me);
+            String sender = m.getSenderId() == null ? "Người dùng đã bị xoá" : m.getSenderName();
+            String text = m.isEncrypted() ? "[Tin nhắn đã mã hoá]" : m.getContent();
+            String time = m.getSentAt() == null ? "" : m.getSentAt().format(HOUR);
+            lines.add(new Line(m.getId(), sender, text, time, mine, false));
+        }
+        messageList.setLines(lines, group);
+        applySearch();
+        scrollToBottom();
+    }
+
+    /** Tin mới máy chủ đẩy xuống (đã ở luồng Swing). */
+    private void onIncomingMessage(com.chatsystem.model.Message m) {
+        if (!isDisplayable()) {
+            return;   // cửa sổ đã đóng (đăng xuất)
+        }
+        if (current != null && current.getId() == m.getConversationId()) {
+            appendMessages(List.of(m));
+            if (isShowing()) {
+                markRead(m.getConversationId());
+            }
+        }
+        reloadConversations();   // tin cuối, giờ, số chưa đọc, cuộc chat mới lên đầu
+    }
+
+    /** mode=local: hỏi tin mới của cuộc chat đang mở. */
+    private void pollNewMessages() {
+        if (polling || current == null || !isShowing() || !Session.isLoggedIn()) {
+            return;
+        }
+        polling = true;
+        int convId = current.getId();
+        long after = lastMessageId;
+        Async.run(() -> chatService.loadMessages(convId, after), list -> {
+            polling = false;
+            if (current != null && current.getId() == convId && !list.isEmpty()) {
+                appendMessages(list);
+                markRead(convId);
+                reloadConversations();
+            }
+        }, err -> polling = false);
+    }
+
+    private void markRead(int conversationId) {
+        Async.run(() -> {
+            chatService.markRead(conversationId);
+            return true;
+        }, ok -> reloadConversations(), err -> { });
+    }
+
+    // ================= Thao tác =================
+
+    private void sendMessage() {
+        if (current == null || !sendButton.isEnabled()) {
+            return;
+        }
+        String text = messageField.getText();
+        if (text.isBlank()) {
+            return;
+        }
+        int convId = current.getId();
+        long before = lastMessageId;
+        sendButton.setEnabled(false);
+        Async.run(() -> {
+            com.chatsystem.model.Message sent = chatService.sendText(convId, text);
+            // Lấy luôn tin người khác gửi chen giữa mà khung chat chưa có (mode=local chưa kịp hỏi)
+            List<com.chatsystem.model.Message> newer = new ArrayList<>(chatService.loadMessages(convId, before));
+            newer.add(sent);
+            return newer;
+        }, list -> {
+            sendButton.setEnabled(true);
+            messageField.setText("");
+            messageField.requestFocusInWindow();
+            if (current != null && current.getId() == convId) {
+                appendMessages(list);
+            }
+            reloadConversations();
+        }, err -> {
+            sendButton.setEnabled(true);
+            Async.showError(err);
+        });
+    }
+
+    /** Chuột phải 1 tin -> "Xoá tin nhắn": chỉ ẩn phía mình. */
+    private void deleteMessage() {
+        Component invoker = messageMenu.getInvoker();
+        Bubble bubble = invoker instanceof Bubble b ? b
+                : (Bubble) SwingUtilities.getAncestorOfClass(Bubble.class, invoker);
+        if (bubble == null || current == null) {
+            return;
+        }
+        long messageId = bubble.messageId;
+        if (!confirm("Xoá tin nhắn này? Tin chỉ bị xoá ở phía bạn, người khác vẫn thấy.", "Xoá tin nhắn")) {
+            return;
+        }
+        int convId = current.getId();
+        Async.runVoid(() -> chatService.hideMessage(messageId), () -> {
+            if (current != null && current.getId() == convId) {
+                messages.removeIf(m -> m.getId() == messageId);
+                renderMessages();
+            }
+            reloadConversations();
+        });
+    }
+
+    private void clearHistory() {
+        if (current == null || !confirm("Xoá toàn bộ lịch sử cuộc trò chuyện với " + current.getTitle()
+                + "?\nLịch sử chỉ bị xoá ở phía bạn, người khác vẫn thấy.", "Xoá toàn bộ lịch sử")) {
+            return;
+        }
+        int convId = current.getId();
+        Async.runVoid(() -> chatService.clearHistory(convId), () -> {
+            if (current != null && current.getId() == convId) {
+                messages.clear();
+                renderMessages();
+            }
+            reloadConversations();
+        });
+    }
+
+    /** Báo cáo spam người bên kia của chat riêng (dialog của Tài gửi báo cáo thật). */
+    private void reportSpam() {
+        if (current == null || current.isGroup() || current.getOtherUserId() == null) {
+            return;
+        }
+        ReportSpamDialog.open(owner(), current.getOtherUserId(), current.getOtherUsername(), current.getTitle());
+    }
+
+    private void blockOther() {
+        if (current == null || current.isGroup() || current.getOtherUserId() == null) {
+            return;
+        }
+        ConversationSummary c = current;
+        if (!confirm("Chặn " + c.getTitle() + " (" + c.getOtherUsername() + ")?\n"
+                + "Hai bạn sẽ không còn là bạn bè và không nhắn tin cho nhau được nữa.", "Chặn")) {
+            return;
+        }
+        Async.runVoid(() -> friendService.block(c.getOtherUserId()), () -> {
+            JOptionPane.showMessageDialog(this, "Đã chặn " + c.getTitle() + ".", "Chặn",
+                    JOptionPane.INFORMATION_MESSAGE);
+            reloadConversations();
+        });
+    }
+
+    private boolean confirm(String message, String title) {
+        return JOptionPane.showConfirmDialog(this, message, title, JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
+    // ================= Tìm trong cuộc chat =================
+
+    private void setSearchVisible(boolean visible) {
+        searchBar.setVisible(visible);
+        if (visible) {
+            searchField.requestFocusInWindow();
+        }
+        applySearch();
+        revalidate();
+    }
+
+    /** Tô vàng chuỗi cần tìm trong các bong bóng và cập nhật số kết quả. */
+    private void applySearch() {
+        String query = searchBar.isVisible() ? searchField.getText().trim() : "";
+        int total = messageList.highlight(query);
+        searchCountLabel.setText(query.isEmpty() ? "" : (total == 0 ? "0/0" : "1/" + total));
     }
 
     /** true: lần cuộn tới sẽ nhảy tới tin khớp từ khoá thay vì cuối cuộc chat. */
@@ -331,8 +697,8 @@ public class ChatPanel extends JPanel {
             messageList.revalidate();
             SwingUtilities.invokeLater(() -> {
                 Bubble target = jumpToMatch ? messageList.firstMatch() : null;
-                jumpToMatch = false;
                 if (target != null) {
+                    jumpToMatch = false;
                     Rectangle r = SwingUtilities.convertRectangle(target.getParent(), target.getBounds(), messageList);
                     r.grow(0, Theme.PADDING * 2);   // chừa chỗ cho tên người gửi và giờ
                     messageList.scrollRectToVisible(r);
@@ -344,55 +710,73 @@ public class ChatPanel extends JPanel {
         });
     }
 
-    // ================= Dữ liệu giả =================
-
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1 (người đang đăng nhập là Nhân). */
-    private void loadMockData() {
-        addConversation(Conversation.privateChat("Phạm Thị Lan", true, "Ok bạn, mai gửi nhé", "10:21"),
-                Message.day("2026-11-10"),
-                Message.other(null, "Phần kết nối CSDL bạn làm sao vậy?", "09:05"),
-                Message.mine("Để mình gửi code mẫu nhé, dùng JDBC với file cấu hình", "09:12"),
-                Message.day("Hôm qua"),
-                Message.other(null, "Nhân ơi, mai có học Java không?", "21:40"),
-                Message.mine("Có nha, 7h30 phòng E202", "21:42"),
-                Message.day("Hôm nay"),
-                Message.mine("Bạn có slide chương 5 không, gửi mình với", "10:20"),
-                Message.other(null, "Ok bạn, mai gửi nhé", "10:21"));
-
-        addConversation(Conversation.groupChat("Nhóm đồ án Java", true, 3, "Tài: Đã push code màn đăng nhập", "09:02"),
-                Message.day("Hôm qua"),
-                Message.other("Tài", "Mọi người push code trước 22:00 nhé", "20:58"),
-                Message.mine("Ok, mình xong màn danh sách bạn bè rồi", "21:01"),
-                Message.other("Khang", "Wireframe mình gửi lúc 18:00 rồi, mọi người xem giúp nha", "21:03"),
-                Message.day("Hôm nay"),
-                Message.other("Tài", "Đã push code màn đăng nhập, mọi người pull về chạy thử rồi góp ý trước 16:00 thứ Sáu nhé. "
-                        + "Ai thấy lỗi giao diện thì tạo issue trên GitHub giúp mình.", "09:02"));
-
-        addConversation(Conversation.privateChat("Trần Phước Tài", true, "Nhớ tạo PR trước 16:00 thứ 6 nha", "08:15"),
-                Message.day("Hôm nay"),
-                Message.other(null, "Nhớ tạo PR trước 16:00 thứ 6 nha", "08:15"));
-
-        addConversation(Conversation.privateChat("Lê Quang Minh", false, "Bạn: Cảm ơn nhé", "Hôm qua"),
-                Message.day("Hôm qua"),
-                Message.other(null, "Mình gửi link tài liệu ôn thi Mạng máy tính rồi đó", "15:10"),
-                Message.mine("Cảm ơn nhé", "15:12"));
-
-        addConversation(Conversation.groupChat("Lớp 24CTT3", false, 42, "Bạn: Deadline đồ án Java là thứ 7", "T2"),
-                Message.day("Thứ Hai"),
-                Message.other("Hương", "Có ai biết deadline đồ án Java chưa?", "19:30"),
-                Message.mine("Deadline đồ án Java là thứ 7", "19:32"));
-
-        // Mở sẵn chat nhóm mã hoá và thanh tìm kiếm như wireframe
-        searchField.setText("push");
-        conversationList.setSelectedIndex(1);
-    }
-
-    private void addConversation(Conversation c, Message... messages) {
-        conversationModel.addElement(c);
-        mockMessages.put(c.name(), List.of(messages));
-    }
-
     // ================= Tiện ích =================
+
+    /** "Hôm nay", "Hôm qua", hoặc dd/MM/yyyy. */
+    static String dayLabel(LocalDate day) {
+        LocalDate today = LocalDate.now();
+        if (day.equals(today)) {
+            return "Hôm nay";
+        }
+        if (day.equals(today.minusDays(1))) {
+            return "Hôm qua";
+        }
+        return day.format(DAY);
+    }
+
+    /** Giờ ở danh sách hội thoại: HH:mm nếu hôm nay, "Hôm qua", dd/MM trong năm nay, còn lại dd/MM/yyyy. */
+    static String shortTime(LocalDateTime t) {
+        if (t == null) {
+            return "";
+        }
+        LocalDate d = t.toLocalDate();
+        LocalDate today = LocalDate.now();
+        if (d.equals(today)) {
+            return t.format(HOUR);
+        }
+        if (d.equals(today.minusDays(1))) {
+            return "Hôm qua";
+        }
+        return d.getYear() == today.getYear() ? d.format(SHORT_DAY) : d.format(DAY);
+    }
+
+    /** Dòng phụ ở danh sách hội thoại: "Bạn: ...", "Tên: ..." (nhóm), hoặc nội dung tin cuối. */
+    static String preview(ConversationSummary c, int me) {
+        if (c.getLastAt() == null) {
+            return c.isGroup() ? c.getMemberCount() + " thành viên" : "Chưa có tin nhắn";
+        }
+        String text = c.isLastEncrypted() ? "[Tin nhắn đã mã hoá]" : c.getLastContent().replace('\n', ' ');
+        if (Objects.equals(c.getLastSenderId(), me)) {
+            return "Bạn: " + text;
+        }
+        if (c.isGroup() && c.getLastSenderName() != null) {
+            return firstName(c.getLastSenderName()) + ": " + text;
+        }
+        return text;
+    }
+
+    /** Tên gọi (chữ cuối của họ tên): "Trần Phước Tài" -> "Tài". */
+    private static String firstName(String fullName) {
+        String[] parts = fullName.trim().split("\\s+");
+        return parts[parts.length - 1];
+    }
+
+    /** Chữ thường, bỏ dấu (đ -> d) để so khớp "tai" với "Tài". */
+    static String fold(String s) {
+        if (s == null) {
+            return "";
+        }
+        String n = Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+        return n.replaceAll("\\p{M}+", "").replace('đ', 'd');
+    }
+
+    private static DocumentListener onChange(Runnable r) {
+        return new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { r.run(); }
+            public void removeUpdate(DocumentEvent e) { r.run(); }
+            public void changedUpdate(DocumentEvent e) { r.run(); }
+        };
+    }
 
     private static JButton iconButton(Icon icon, String tooltip) {
         JButton b = UiUtil.button("");
@@ -424,20 +808,10 @@ public class ChatPanel extends JPanel {
         return SwingUtilities.getWindowAncestor(this);
     }
 
-    /** Tên đăng nhập giả ứng với họ tên trong dữ liệu mock (Phiên bản 2 lấy từ CSDL). */
-    private static String mockUsername(String fullName) {
-        switch (fullName) {
-            case "Phạm Thị Lan": return "lanpt";
-            case "Trần Phước Tài": return "taitp";
-            case "Lê Quang Minh": return "minhlq";
-            default: return fullName;
-        }
-    }
-
-    // ================= Getter để gắn sự kiện ở Phiên bản 2 =================
+    // ================= Getter để các màn khác gắn thêm sự kiện =================
 
     public JTextField getConversationSearchField() { return conversationSearchField; }
-    public JList<Conversation> getConversationList() { return conversationList; }
+    public JList<ConversationSummary> getConversationList() { return conversationList; }
     public JButton getCreateGroupButton() { return createGroupButton; }
     public JButton getSearchButton() { return searchButton; }
     public JButton getMoreButton() { return moreButton; }
@@ -453,42 +827,35 @@ public class ChatPanel extends JPanel {
     public JMenuItem getBlockItem() { return blockItem; }
     public JMenuItem getManageGroupItem() { return manageGroupItem; }
 
-    // ================= Kiểu dữ liệu hiển thị =================
+    /** Cuộc chat đang mở (null nếu chưa chọn). */
+    public ConversationSummary getCurrentConversation() { return current; }
 
-    /** 1 dòng trong danh sách hội thoại. */
-    public record Conversation(String name, boolean group, boolean online, boolean encrypted,
-                               int members, String preview, String time) {
-        static Conversation privateChat(String name, boolean online, String preview, String time) {
-            return new Conversation(name, false, online, false, 2, preview, time);
+    /** Nội dung các tin đang hiện trong khung chat, theo thứ tự (dùng khi chạy thử). */
+    public List<String> getShownTexts() {
+        List<String> out = new ArrayList<>();
+        for (com.chatsystem.model.Message m : messages) {
+            out.add(m.getContent());
         }
-
-        static Conversation groupChat(String name, boolean encrypted, int members, String preview, String time) {
-            return new Conversation(name, true, false, encrypted, members, preview, time);
-        }
+        return out;
     }
 
-    /** 1 tin nhắn, hoặc 1 dòng ngăn cách ngày ("Hôm nay"). */
-    public record Message(String sender, String text, String time, boolean mine, boolean daySeparator) {
-        static Message mine(String text, String time) {
-            return new Message(null, text, time, true, false);
-        }
+    // ================= Kiểu dữ liệu hiển thị =================
 
-        static Message other(String sender, String text, String time) {
-            return new Message(sender, text, time, false, false);
-        }
-
-        static Message day(String label) {
-            return new Message(null, label, null, false, true);
+    /** 1 tin nhắn trên khung chat, hoặc 1 dòng ngăn cách ngày ("Hôm nay"). */
+    record Line(long messageId, String sender, String text, String time, boolean mine, boolean daySeparator) {
+        static Line day(String label) {
+            return new Line(0, null, label, null, false, true);
         }
     }
 
     // ================= Danh sách hội thoại =================
 
-    private static class ConversationRenderer extends JPanel implements ListCellRenderer<Conversation> {
+    private static class ConversationRenderer extends JPanel implements ListCellRenderer<ConversationSummary> {
         private final JLabel icon = new JLabel();
         private final JLabel name = new JLabel();
         private final JLabel time = UiUtil.muted("");
         private final JLabel preview = UiUtil.muted("");
+        private final JLabel unread = new JLabel();
 
         ConversationRenderer() {
             super(new BorderLayout(Theme.GAP, 0));
@@ -499,37 +866,50 @@ public class ChatPanel extends JPanel {
             icon.setHorizontalAlignment(SwingConstants.CENTER);
             icon.setVerticalAlignment(SwingConstants.TOP);
             icon.setPreferredSize(new Dimension(ICON_SIZE + 4, ICON_SIZE + 4));
+            unread.setFont(Theme.FONT_SMALL);
+            unread.setForeground(Theme.PRIMARY);
 
             JPanel firstLine = new JPanel(new BorderLayout(Theme.GAP, 0));
             firstLine.setOpaque(false);
             firstLine.add(name, BorderLayout.CENTER);
             firstLine.add(time, BorderLayout.EAST);
 
+            JPanel secondLine = new JPanel(new BorderLayout(Theme.GAP, 0));
+            secondLine.setOpaque(false);
+            secondLine.add(preview, BorderLayout.CENTER);
+            secondLine.add(unread, BorderLayout.EAST);
+
             JPanel text = new JPanel(new GridLayout(2, 1, 0, 4));
             text.setOpaque(false);
             text.add(firstLine);
-            text.add(preview);
+            text.add(secondLine);
 
             add(icon, BorderLayout.WEST);
             add(text, BorderLayout.CENTER);
         }
 
         @Override
-        public Component getListCellRendererComponent(JList<? extends Conversation> list, Conversation c,
-                                                      int index, boolean selected, boolean focused) {
-            if (c.group()) {
+        public Component getListCellRendererComponent(JList<? extends ConversationSummary> list,
+                                                      ConversationSummary c, int index,
+                                                      boolean selected, boolean focused) {
+            if (c.isGroup()) {
                 icon.setText(null);
-                icon.setIcon(c.encrypted() ? ChatIcons.lock(ICON_SIZE, Theme.WARNING)
+                icon.setIcon(c.isEncrypted() ? ChatIcons.lock(ICON_SIZE, Theme.WARNING)
                         : ChatIcons.group(ICON_SIZE, Theme.MUTED_TEXT));
             } else {
                 icon.setIcon(null);
                 icon.setText("●");
-                icon.setForeground(c.online() ? Theme.ONLINE : Theme.OFFLINE);
+                icon.setForeground(c.isOtherOnline() ? Theme.ONLINE : Theme.OFFLINE);
             }
-            name.setText(c.name());
+            name.setText(c.getTitle());
             name.setForeground(selected ? Theme.PRIMARY : Theme.TEXT);
-            time.setText(c.time());
-            preview.setText(c.preview());
+            time.setText(shortTime(c.getLastAt()));
+            int me = Session.isLoggedIn() ? Session.currentUserId() : -1;
+            preview.setText(preview(c, me));
+            boolean hasUnread = c.getUnreadCount() > 0;
+            preview.setFont(hasUnread ? Theme.FONT_BOLD : Theme.FONT_BODY);
+            preview.setForeground(hasUnread ? Theme.TEXT : Theme.MUTED_TEXT);
+            unread.setText(hasUnread ? (c.getUnreadCount() > 99 ? "99+" : String.valueOf(c.getUnreadCount())) : "");
             setBackground(selected ? Theme.BUBBLE_OTHER : Theme.SURFACE);
             return this;
         }
@@ -559,11 +939,11 @@ public class ChatPanel extends JPanel {
             });
         }
 
-        void setMessages(List<Message> messages, boolean showSender) {
+        void setLines(List<Line> lines, boolean showSender) {
             removeAll();
             bubbles.clear();
             add(Box.createVerticalGlue());
-            for (Message m : messages) {
+            for (Line m : lines) {
                 if (m.daySeparator()) {
                     add(new DayRow(m.text()));
                 } else {
@@ -647,7 +1027,7 @@ public class ChatPanel extends JPanel {
     private class MessageRow extends JPanel {
         final Bubble bubble;
 
-        MessageRow(Message m, boolean showSender) {
+        MessageRow(Line m, boolean showSender) {
             super(new BorderLayout());
             setOpaque(false);
             setAlignmentX(LEFT_ALIGNMENT);
@@ -663,7 +1043,7 @@ public class ChatPanel extends JPanel {
                 column.add(sender);
                 column.add(Box.createVerticalStrut(4));
             }
-            bubble = new Bubble(m.text(), m.mine());
+            bubble = new Bubble(m.messageId(), m.text(), m.mine());
             bubble.setAlignmentX(align);
             column.add(bubble);
             column.add(Box.createVerticalStrut(4));
@@ -684,6 +1064,7 @@ public class ChatPanel extends JPanel {
     private class Bubble extends JPanel {
         private static final int ARC = 24;   // bo góc 12px
 
+        final long messageId;
         private final String text;
         private final Color textColor;
         /**
@@ -697,15 +1078,16 @@ public class ChatPanel extends JPanel {
             }
         };
 
-        Bubble(String text, boolean mine) {
+        Bubble(long messageId, String text, boolean mine) {
             super(new BorderLayout());
-            this.text = text;
+            this.messageId = messageId;
+            this.text = text == null ? "" : text;
             this.textColor = mine ? Theme.BUBBLE_ME_TEXT : Theme.BUBBLE_OTHER_TEXT;
             setOpaque(false);
             setBackground(mine ? Theme.BUBBLE_ME : Theme.BUBBLE_OTHER);
             setBorder(BorderFactory.createEmptyBorder(Theme.GAP, Theme.GAP + 4, Theme.GAP, Theme.GAP + 4));
 
-            pane.setText(text);
+            pane.setText(this.text);
             pane.setFont(Theme.FONT_BODY);
             pane.setEditable(false);
             pane.setFocusable(false);
