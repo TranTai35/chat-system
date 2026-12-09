@@ -80,32 +80,48 @@ private final FriendService friendService = Services.friend();
 Khoá `mode` trong `config.properties` chọn cách chạy:
 | `mode` | Ý nghĩa |
 | --- | --- |
-| `local` (mặc định) | service chạy ngay trong ứng dụng, nối thẳng CSDL (cách cũ, dùng khi phát triển) |
-| `remote` | service chạy ở máy chủ, ứng dụng gọi qua socket (đang hoàn thiện, xem bảng dưới) |
+| `local` | service chạy ngay trong ứng dụng, nối thẳng CSDL (dùng khi phát triển, không cần bật máy chủ) |
+| `remote` | service chạy ở máy chủ, ứng dụng gọi qua socket (cách chạy bản nộp) |
 
 Màn hình chỉ biết interface của service nên giữ nguyên mã ở cả hai chế độ. Thêm hàm mới cho service: khai báo vào interface, cài đặt vào `…Impl`; hàm nhận/trả kiểu nào thì kiểu đó phải `Serializable` (các lớp trong `model` đã có sẵn; không trả `Optional` lồng hoặc lớp ẩn danh).
 
-**Tình trạng chuyển đổi (cập nhật khi làm xong từng bước):**
+**Tình trạng chuyển đổi:**
 | Việc | Trạng thái |
 | --- | --- |
 | Tách interface service + `Services` | xong |
-| Giao thức socket, `RemoteClient`, `ServiceServer` (đã thử bằng service giả) | xong |
-| Module máy chủ Spring Boot khởi động `ServiceServer` | đang làm |
-| `Services` chế độ `remote` dùng `RemoteClient`; đăng nhập qua socket | đang làm |
-| Chuyển SQL sang PostgreSQL | đang làm (Tài: người dùng; Khang: thống kê; Nhân: bạn bè, tin nhắn) |
-| Đẩy tin nhắn, trạng thái online theo kết nối | chưa làm |
+| Giao thức socket, `RemoteClient`, `ServiceServer`, phân quyền và ẩn dữ liệu nhạy cảm ở máy chủ | xong |
+| Máy chủ Spring Boot (`chat-server.jar`) khởi động `ServiceServer` | xong |
+| `Services` chế độ `remote`; người dùng và admin đăng nhập qua socket | xong |
+| Chuyển CSDL sang PostgreSQL (script, DAO người dùng, bạn bè, tin nhắn, thống kê) | xong |
+| Đẩy tin nhắn mới xuống ứng dụng; online theo kết nối | xong |
 
-Phần **Cài CSDL** và **Đóng gói** bên dưới đang mô tả cách cũ (MySQL, chạy `local`); sẽ cập nhật khi chuyển xong sang PostgreSQL và máy chủ.
+**Dùng kênh đẩy ở ứng dụng:** `Services.addPushListener(e -> ...)` nhận `PushEvent` (ví dụ `NEW_MESSAGE`, payload là `Message`). Hàm nghe chạy ở luồng socket, cập nhật giao diện phải qua `SwingUtilities.invokeLater`. Ở `mode=local` không có gì được đẩy nên khung chat vẫn hỏi lại mỗi giây. Phía service, đẩy cho người khác bằng `PushPublisher.toUsers(danhSachMaNguoi, new PushEvent(...))`.
 
 ## Phiên bản 2: kết nối CSDL, cấu hình và đóng gói
-**Cài CSDL** (một lần, cần MySQL 8.0.16 trở lên; sẽ đổi sang PostgreSQL 16):
+**Cài CSDL** (một lần, cần PostgreSQL 14 trở lên; đã thử trên 14, 16, 17). Tạo CSDL rồi chạy hai script (trong PowerShell nên đặt `$env:PGCLIENTENCODING="UTF8"` trước):
 ```
-mysql -u root -p --default-character-set=utf8mb4 -e "source script/create_db.sql"
-mysql -u root -p --default-character-set=utf8mb4 chat_system -e "source script/sample_data.sql"
+psql -U postgres -c "CREATE DATABASE chat_system ENCODING 'UTF8'"
+psql -U postgres -d chat_system -f script/create_db.sql
+psql -U postgres -d chat_system -f script/sample_data.sql
 ```
+Nếu `psql` chưa nằm trong PATH, dùng đường dẫn đầy đủ (ví dụ `C:\Program Files\PostgreSQL\17\bin\psql.exe`). Hướng dẫn chi tiết và tài khoản mẫu: `script/README.md`.
 
-**Cấu hình:** sửa `config.properties` (host, port, user MySQL...). Mật khẩu MySQL của riêng bạn ghi vào `config.local.properties` (cùng thư mục, đã nằm trong `.gitignore`), ví dụ một dòng `db.password=mat_khau_cua_ban`. File local ghi đè file chung.
+**Cấu hình:** sửa `config.properties` (host, port, user PostgreSQL...). Mật khẩu PostgreSQL của riêng bạn ghi vào `config.local.properties` (cùng thư mục, đã nằm trong `.gitignore`); file này ghi đè file chung. Ví dụ để ứng dụng chạy qua máy chủ:
+```
+mode=remote
+db.password=mat_khau_cua_ban
+```
+Ứng dụng tìm `config.properties` ở **thư mục đang chạy trước**, rồi mới đến thư mục chứa jar. Vì vậy chạy bản `release` thì phải đứng trong thư mục `release` (`cd release`), nếu không ứng dụng đọc nhầm file ở thư mục gốc dự án.
 Thử kết nối: `mvn compile exec:java -Dexec.mainClass=com.chatsystem.common.db.DbCheck`
+
+**Chạy máy chủ và ứng dụng (mode=remote)**, mỗi lệnh ở một cửa sổ, đều đứng trong `release`:
+```
+cd release
+java -jar chat-server.jar     # bật trước, giữ mở (cổng server.port, mặc định 9000)
+java -jar chat-user.jar
+java -jar chat-admin.jar
+```
+Máy chủ cần `db.*` đúng; hai ứng dụng chỉ cần `server.host` và `server.port`. Tài khoản mẫu: `admin`/`admin123` (quản trị), các user còn lại `123456`.
 
 **Kiến trúc 3 lớp (Phiên bản 2).** Mỗi lớp chỉ gọi lớp ngay bên dưới:
 ```
@@ -134,7 +150,7 @@ Mẫu: `service/AuthService` + `AuthServiceImpl` (kèm chú thích cách viết)
 - Lớp model đặt trong `model` (`User`, `Conversation`, `Message`). Thiếu model thì thêm cùng kiểu.
 - Cột `id` mới thêm hoặc thêm bảng thì nói với Nhân để cập nhật `create_db.sql` và ERD.
 
-**Đóng gói bản nộp:** `mvn clean package` tạo `release/chat-user.jar`, `release/chat-admin.jar` và chép `config.properties` vào `release/`. Chạy: `java -jar release/chat-user.jar` (cần `config.properties` cạnh file jar). Các file `.jar` không đưa lên GitHub.
+**Đóng gói bản nộp:** `mvn clean package` tạo `release/chat-user.jar`, `release/chat-admin.jar`, `release/chat-server.jar` và chép `config.properties` vào `release/`. Mỗi lần `package`, `config.properties` trong `release` bị ghi đè bằng file ở thư mục gốc, nên cấu hình riêng (`mode=remote`, mật khẩu) để ở `release/config.local.properties`. Khi nộp bài, `config.properties` đặt `mode=remote` và để trống `db.password`, `smtp.password`, `llm.api.key`. Các file `.jar` không đưa lên GitHub.
 
 ### Dùng chung: người đang đăng nhập và trạng thái online
 
