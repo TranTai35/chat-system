@@ -159,6 +159,7 @@ Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà 
 | 1/12 | Issue #43: nối A2 Danh sách đăng nhập, A3 Nhóm chat với CSDL (PR #46) | AI viết code, chạy thử giao diện với MySQL, commit `96fadc9` đứng tên Khang và mở PR theo yêu cầu của Khang | Khang yêu cầu AI commit và push; AI giải thích lại từng file cho Khang |
 | 3/12 | Issue #47: nối A4 Báo cáo spam (khoá tài khoản), A5 Người dùng mới, A6 Biểu đồ đăng ký; thêm hàm khoá dùng chung `UserService.setLocked` (PR #49) | Như trên, commit `b84f217` | Khang yêu cầu AI commit và push; đọc lại mô tả PR #49, chạy AdminApp thử khoá một tài khoản ở A4 và xem biểu đồ A6. |
 | 7/12 | Issue #56: chuyển SQL thống kê sang PostgreSQL, màn đăng nhập admin, Đăng xuất, nối A7, A8, A9 | AI viết code, chạy thử với PostgreSQL 16 và máy chủ ở `mode=remote`, commit đứng tên Khang và mở PR | Khang yêu cầu AI làm issue #56, chạy thử đăng nhập admin, A7 lọc "> 3", A8, biểu đồ A9 và Đăng xuất trên máy mình. |
+| 9/12 | Issue #60: dịch vụ nhóm chat cho người dùng (`GroupDao`, `GroupService`: tạo nhóm, đổi tên, thêm / xoá thành viên, gán admin, rời nhóm, đẩy sự kiện) và gợi ý tin nhắn bằng LLM (`LlmService`, Gemini qua chuẩn OpenAI Chat Completions) | AI đề xuất quy tắc (chỉ thêm bạn bè, admin cuối rời nhóm thì chuyển quyền), viết code, chạy SQL trên PostgreSQL 16 và chương trình thử 38 ca bằng 2 tài khoản (`khangndh`, `taitp`) qua máy chủ socket; LLM thử bằng máy chủ giả, chưa có khoá thật | Khang yêu cầu AI làm issue #60. (Khang điền: đã chạy thử gì trên máy mình, chọn nhà cung cấp LLM nào) |
 
 #### Cách kiểm soát
 
@@ -169,6 +170,7 @@ Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà 
 #### Giới hạn đã gặp
 
 - Ảnh chụp màn hình trong các lần thử do chương trình của AI chụp trong môi trường máy ảo, không phải chụp trên máy Khang.
+- Issue #60: AI không có khoá API LLM nên chỉ thử được bằng máy chủ giả trả kết quả mẫu và với Gemini thật bằng khoá sai (nhận đúng lỗi 400). Câu gợi ý thật cần Khang chạy lại với khoá của mình.
 
 ### B.3. Nguyễn Trần Trung Nhân (24127476)
 

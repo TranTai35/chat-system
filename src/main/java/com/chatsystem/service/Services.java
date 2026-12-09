@@ -65,6 +65,11 @@ public final class Services {
         return get(GroupService.class, GroupServiceImpl::new);
     }
 
+    /** Gợi ý câu trả lời bằng LLM (nút "Gợi ý" ở khung chat). */
+    public static LlmService llm() {
+        return get(LlmService.class, LlmServiceImpl::new);
+    }
+
     /** Đang chạy chế độ gọi qua server không. */
     public static boolean isRemote() {
         return MODE_REMOTE.equalsIgnoreCase(AppConfig.get(MODE_KEY, MODE_LOCAL).trim());
