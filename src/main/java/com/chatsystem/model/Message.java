@@ -14,6 +14,7 @@ public class Message implements java.io.Serializable {
     private String iv;
     private Integer keyVersion;
     private LocalDateTime sentAt;
+    private String senderName;
 
     public long getId() { return id; }
     public void setId(long id) { this.id = id; }
@@ -39,6 +40,10 @@ public class Message implements java.io.Serializable {
     /** Thời điểm gửi, chính xác đến mili giây (dùng để giữ đúng thứ tự tin). */
     public LocalDateTime getSentAt() { return sentAt; }
     public void setSentAt(LocalDateTime sentAt) { this.sentAt = sentAt; }
+
+    /** Họ tên người gửi (để khung chat nhóm hiện tên); {@code null} nếu người đó đã bị xoá. */
+    public String getSenderName() { return senderName; }
+    public void setSenderName(String senderName) { this.senderName = senderName; }
 
     public boolean isEncrypted() { return iv != null; }
 
