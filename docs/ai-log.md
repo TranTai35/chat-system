@@ -160,6 +160,7 @@ Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà 
 | 3/12 | Issue #47: nối A4 Báo cáo spam (khoá tài khoản), A5 Người dùng mới, A6 Biểu đồ đăng ký; thêm hàm khoá dùng chung `UserService.setLocked` (PR #49) | Như trên, commit `b84f217` | Khang yêu cầu AI commit và push; đọc lại mô tả PR #49, chạy AdminApp thử khoá một tài khoản ở A4 và xem biểu đồ A6. |
 | 7/12 | Issue #56: chuyển SQL thống kê sang PostgreSQL, màn đăng nhập admin, Đăng xuất, nối A7, A8, A9 | AI viết code, chạy thử với PostgreSQL 16 và máy chủ ở `mode=remote`, commit đứng tên Khang và mở PR | Khang yêu cầu AI làm issue #56, chạy thử đăng nhập admin, A7 lọc "> 3", A8, biểu đồ A9 và Đăng xuất trên máy mình. |
 | 9/12 | Issue #60: dịch vụ nhóm chat cho người dùng (`GroupDao`, `GroupService`: tạo nhóm, đổi tên, thêm / xoá thành viên, gán admin, rời nhóm, đẩy sự kiện) và gợi ý tin nhắn bằng LLM (`LlmService`, Gemini qua chuẩn OpenAI Chat Completions) | AI đề xuất quy tắc (chỉ thêm bạn bè, admin cuối rời nhóm thì chuyển quyền), viết code, chạy SQL trên PostgreSQL 16 và chương trình thử 38 ca bằng 2 tài khoản (`khangndh`, `taitp`) qua máy chủ socket; LLM thử bằng máy chủ giả, chưa có khoá thật | Khang yêu cầu AI làm issue #60. (Khang điền: đã chạy thử gì trên máy mình, chọn nhà cung cấp LLM nào) |
+| 10/12 | Issue #67: mã hoá nhóm đầu cuối (`CryptoUtil`, `LocalKeyStore`, `GroupCrypto`, `GroupKeyService.rotateKey` bản thật, `ChatService.sendEncrypted / loadGroupKeys`, `UserService.savePublicKey`, ô tích mã hoá ở dialog Tạo nhóm), chỉnh câu bằng LLM (`LlmService.polishDraft`), kiểm thử màn admin qua socket | AI chọn thuật toán (RSA-OAEP 2048 bọc khoá AES-256-GCM, khoá riêng lưu ở máy người dùng), viết code, chạy chương trình thử 29 ca mã hoá với 3 tài khoản (`taitp`, `khangndh`, `nhanntt`) ở `mode=local`, thử lại bằng 4 tiến trình ứng dụng riêng qua máy chủ socket; thử 39 ca hàm admin qua socket và chụp 15 màn / dialog admin | Khang yêu cầu AI làm issue #67. (Khang điền: đã chạy thử gì trên máy mình, đã điền khoá Gemini và thử Chỉnh câu chưa) |
 
 #### Cách kiểm soát
 
@@ -171,6 +172,7 @@ Các dòng dưới đây lấy từ lịch sử git và pull request; Khang rà 
 
 - Ảnh chụp màn hình trong các lần thử do chương trình của AI chụp trong môi trường máy ảo, không phải chụp trên máy Khang.
 - Issue #60: AI không có khoá API LLM nên chỉ thử được bằng máy chủ giả trả kết quả mẫu và với Gemini thật bằng khoá sai (nhận đúng lỗi 400). Câu gợi ý thật cần Khang chạy lại với khoá của mình.
+- Issue #67: AI vẫn không có khoá Gemini nên `polishDraft` chỉ thử được nhánh báo lỗi (thiếu khoá, bản nháp trống). Khoá bí mật lưu ở máy người dùng nên đăng nhập máy khác sẽ tạo cặp khoá mới và không đọc lại được tin mã hoá cũ; AI ghi rõ giới hạn này trong `docs/notes/group-encryption.md`.
 
 ### B.3. Nguyễn Trần Trung Nhân (24127476)
 

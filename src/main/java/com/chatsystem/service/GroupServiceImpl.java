@@ -21,7 +21,8 @@ import java.util.Set;
  *
  * <p>Các thao tác sửa nhóm chạy trong 1 transaction và khoá dòng nhóm ({@code GroupDao.lockGroup}),
  * rồi kiểm tra lại quyền admin bên trong transaction, nên 2 admin bấm cùng lúc cũng không làm nhóm mất admin cuối.
- * Thêm / xoá thành viên thì tăng {@code key_version} và gọi {@link GroupKeyService#rotateKey} (bản mã hoá làm sau).
+ * Thêm / xoá thành viên thì tăng {@code key_version} và gọi {@link GroupKeyService#rotateKey} ngay trong
+ * transaction đó (nhóm mã hoá có khoá mới trước khi commit; nhóm thường thì hàm này không làm gì).
  */
 public class GroupServiceImpl implements GroupService {
 
@@ -74,7 +75,7 @@ public class GroupServiceImpl implements GroupService {
     }
 
     @Override
-    public GroupSummary createGroup(String name, List<Integer> memberIds) {
+    public GroupSummary createGroup(String name, List<Integer> memberIds, boolean encrypted) {
         int me = Session.currentUserId();
         String groupName = checkName(name);
         Set<Integer> members = distinctOthers(memberIds, me);
@@ -86,11 +87,12 @@ public class GroupServiceImpl implements GroupService {
         }
 
         int groupId = Db.transaction(c -> {
-            int id = groupDao.insertGroup(c, groupName, me);
+            int id = groupDao.insertGroup(c, groupName, me, encrypted);
             groupDao.insertMember(c, id, me, GroupMember.Role.ADMIN);
             for (int memberId : members) {
                 groupDao.insertMember(c, id, memberId, GroupMember.Role.MEMBER);
             }
+            keyService.rotateKey(c, id);   // nhóm mã hoá: tạo khoá đầu tiên (key_version 0)
             return id;
         });
 
@@ -131,6 +133,7 @@ public class GroupServiceImpl implements GroupService {
             }
             if (count > 0) {
                 groupDao.bumpKeyVersion(c, groupId);
+                keyService.rotateKey(c, groupId);
             }
             return count;
         });
@@ -138,7 +141,6 @@ public class GroupServiceImpl implements GroupService {
             throw new ServiceException("Những người đã chọn đều đang ở trong nhóm.");
         }
 
-        keyService.rotateKey(groupId);
         notifyChanged(groupId, me);
         return loadGroup(groupId, me);
     }
@@ -157,10 +159,10 @@ public class GroupServiceImpl implements GroupService {
                 throw new ServiceException("Người này không còn ở trong nhóm.");
             }
             // Mình vẫn là admin nên nhóm luôn còn ít nhất 1 admin.
-            return groupDao.bumpKeyVersion(c, groupId);
+            groupDao.bumpKeyVersion(c, groupId);
+            return keyService.rotateKey(c, groupId);   // người bị xoá không có khoá mới
         });
 
-        keyService.rotateKey(groupId);
         PushPublisher.toUsers(List.of(userId), new PushEvent(PushEvent.GROUP_REMOVED, groupId));
         notifyChanged(groupId, me);
     }
@@ -207,11 +209,11 @@ public class GroupServiceImpl implements GroupService {
                 }
             }
             groupDao.bumpKeyVersion(c, groupId);
+            keyService.rotateKey(c, groupId);
             return false;
         });
 
         if (!deleted) {
-            keyService.rotateKey(groupId);
             notifyChanged(groupId, me);
         }
     }

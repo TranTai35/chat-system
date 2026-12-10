@@ -4,6 +4,7 @@ import com.chatsystem.dao.MessageDao;
 import com.chatsystem.model.ConversationSummary;
 import com.chatsystem.model.Message;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -16,7 +17,8 @@ import java.util.Optional;
  * tới các thành viên khác đang online; ở {@code mode=local} khung chat hỏi mỗi giây bằng
  * {@code loadMessages(conversationId, idTinCuoiDangCo)}. Lần đầu mở cuộc chat thì truyền 0.
  *
- * <p>Đợt sau: chat nhóm, mã hoá nhóm (gửi tin vào nhóm mã hoá chưa làm ở đây).
+ * <p>Nhóm mã hoá: máy chủ chỉ thấy bản mã. Khung chat <b>không gọi trực tiếp</b> {@link #loadGroupKeys} /
+ * {@link #sendEncrypted} mà dùng {@code com.chatsystem.common.crypto.GroupCrypto} (mã hoá / giải mã ở máy người dùng).
  */
 public interface ChatService {
 
@@ -60,6 +62,28 @@ public interface ChatService {
      *                          hoặc chat riêng mà một trong hai người đã chặn người kia
      */
     Message sendText(int conversationId, String content);
+
+    /**
+     * Nhóm mã hoá: mọi khoá nhóm của người đang đăng nhập, đã bọc bằng khoá công khai của chính mình
+     * (phiên bản khoá -> khoá đã bọc Base64, tăng dần). Người đã bị xoá khỏi nhóm không còn khoá nào.
+     * Dùng qua {@code GroupCrypto}, không gọi trực tiếp.
+     *
+     * @throws ServiceException không phải thành viên, hoặc không phải nhóm mã hoá
+     */
+    Map<Integer, String> loadGroupKeys(int conversationId);
+
+    /**
+     * Nhóm mã hoá: lưu tin đã mã hoá ở máy người gửi (AES-GCM). Máy chủ không có bản rõ.
+     * Dùng qua {@code GroupCrypto.sendEncrypted}, không gọi trực tiếp.
+     *
+     * @param cipherText bản mã Base64
+     * @param iv         IV 12 byte, Base64
+     * @param keyVersion phiên bản khoá đã dùng; phải là phiên bản mới nhất của nhóm
+     * @return tin vừa lưu (content là bản mã)
+     * @throws ServiceException không phải thành viên / không phải nhóm mã hoá / dữ liệu không hợp lệ,
+     *                          hoặc nhóm vừa đổi khoá ({@code keyVersion} cũ: tải lại khoá rồi gửi lại)
+     */
+    Message sendEncrypted(int conversationId, String cipherText, String iv, int keyVersion);
 
     /** Đánh dấu đã đọc mọi tin của cuộc chat tới lúc này (mở cuộc chat, hoặc nhận tin khi đang mở). */
     void markRead(int conversationId);

@@ -225,19 +225,27 @@ public class MessageDao {
 
     /** Thêm 1 tin và trả về id. Tin thường thì {@code iv}, {@code keyVersion} để {@code null}. */
     public long insert(Message m) {
-        return Db.insert(
-                "INSERT INTO messages (conversation_id, sender_id, content, iv, key_version) VALUES (?, ?, ?, ?, ?)",
-                ps -> {
-                    ps.setInt(1, m.getConversationId());
-                    ps.setInt(2, m.getSenderId());
-                    ps.setString(3, m.getContent());
-                    ps.setString(4, m.getIv());
-                    if (m.getKeyVersion() == null) {
-                        ps.setNull(5, Types.INTEGER);
-                    } else {
-                        ps.setInt(5, m.getKeyVersion());
-                    }
-                });
+        return Db.insert(INSERT_SQL, ps -> bindInsert(ps, m));
+    }
+
+    /** Như {@link #insert(Message)} nhưng trong transaction đang chạy (gửi tin mã hoá). */
+    public long insert(Connection c, Message m) throws SQLException {
+        return Db.insert(c, INSERT_SQL, ps -> bindInsert(ps, m));
+    }
+
+    private static final String INSERT_SQL =
+            "INSERT INTO messages (conversation_id, sender_id, content, iv, key_version) VALUES (?, ?, ?, ?, ?)";
+
+    private static void bindInsert(java.sql.PreparedStatement ps, Message m) throws SQLException {
+        ps.setInt(1, m.getConversationId());
+        ps.setInt(2, m.getSenderId());
+        ps.setString(3, m.getContent());
+        ps.setString(4, m.getIv());
+        if (m.getKeyVersion() == null) {
+            ps.setNull(5, Types.INTEGER);
+        } else {
+            ps.setInt(5, m.getKeyVersion());
+        }
     }
 
     /** "Xoá 1 tin" phía {@code userId}: chỉ ẩn với người này. Đã ẩn rồi thì bỏ qua. */

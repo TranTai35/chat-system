@@ -1,6 +1,9 @@
 package com.chatsystem.service;
 
+import com.chatsystem.common.Session;
+import com.chatsystem.common.crypto.CryptoUtil;
 import com.chatsystem.common.db.DbException;
+import com.chatsystem.dao.GroupKeyDao;
 import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.User;
 
@@ -15,6 +18,8 @@ public class UserServiceImpl implements UserService {
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
 
     private final UserDao userDao;
+    private final GroupKeyDao keyDao = new GroupKeyDao();
+    private final GroupKeyService keyService = new GroupKeyService();
 
     public UserServiceImpl() {
         this(new UserDao());
@@ -91,6 +96,22 @@ public class UserServiceImpl implements UserService {
         User u = getById(userId);
         checkCanLock(u, locked);
         userDao.setLocked(userId, locked);
+    }
+
+    @Override
+    public void savePublicKey(String publicKey) {
+        int me = Session.currentUserId();
+        String key = publicKey == null ? "" : publicKey.strip();
+        try {
+            CryptoUtil.publicKeyFromBase64(key);
+        } catch (CryptoUtil.CryptoException e) {
+            throw new ServiceException("Khoá công khai không hợp lệ.");
+        }
+        if (key.equals(keyDao.publicKeyOf(me))) {
+            return;   // không đổi: không cần đổi khoá nhóm
+        }
+        keyDao.updatePublicKey(me, key);
+        keyService.rekeyGroupsOf(me);
     }
 
     /** Quy tắc khoá / mở khoá, tách riêng để StatsService dùng lại trong giao dịch của nó. */
