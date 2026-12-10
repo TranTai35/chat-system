@@ -7,7 +7,8 @@ package com.chatsystem.service;
  * <p>Bản hiện tại chỉ là khung để {@code GroupService} gọi khi thêm / xoá thành viên nhóm.
  * Bản thật (đợt 6) sẽ:
  * <ol>
- *   <li>tăng {@code conversations.key_version};</li>
+ *   <li>đọc {@code conversations.key_version} ({@code GroupService} đã tăng sẵn trong transaction
+ *       thêm / xoá thành viên trước khi gọi hàm này);</li>
  *   <li>tạo khoá AES mới cho nhóm;</li>
  *   <li>mã hoá khoá đó bằng {@code users.public_key} của từng thành viên hiện tại
  *       và lưu vào {@code group_keys} (mỗi thành viên 1 dòng, cùng key_version mới).</li>
@@ -26,6 +27,6 @@ public class GroupKeyService {
      * @param groupId id của nhóm ({@code conversations.id})
      */
     public void rotateKey(int groupId) {
-        // Đợt 6: tăng key_version, tạo khoá AES mới, mã hoá cho từng thành viên, lưu group_keys.
+        // Đợt 6: đọc key_version (GroupService đã tăng), tạo khoá AES mới, mã hoá cho từng thành viên, lưu group_keys.
     }
 }

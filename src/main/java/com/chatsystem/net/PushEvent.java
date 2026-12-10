@@ -13,6 +13,14 @@ public final class PushEvent implements Serializable {
     public static final String NEW_MESSAGE = "NEW_MESSAGE";
     public static final String FRIEND_REQUEST = "FRIEND_REQUEST";
     public static final String PRESENCE_CHANGED = "PRESENCE_CHANGED";
+    /**
+     * Nhóm vừa thay đổi (tạo nhóm, đổi tên, thêm / xoá thành viên, gán admin, có người rời nhóm).
+     * Payload là id nhóm ({@code Integer}); ứng dụng gọi lại {@code GroupService.listMyGroups()} hoặc
+     * {@code listMembers(id, false)} để vẽ lại.
+     */
+    public static final String GROUP_CHANGED = "GROUP_CHANGED";
+    /** Mình vừa bị xoá khỏi nhóm (hoặc nhóm bị xoá). Payload là id nhóm ({@code Integer}); đóng khung chat nhóm đó. */
+    public static final String GROUP_REMOVED = "GROUP_REMOVED";
 
     private final String type;
     private final Serializable payload;

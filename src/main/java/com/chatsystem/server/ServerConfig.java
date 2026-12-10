@@ -14,6 +14,8 @@ import com.chatsystem.service.FriendService;
 import com.chatsystem.service.FriendServiceImpl;
 import com.chatsystem.service.GroupService;
 import com.chatsystem.service.GroupServiceImpl;
+import com.chatsystem.service.LlmService;
+import com.chatsystem.service.LlmServiceImpl;
 import com.chatsystem.service.StatsService;
 import com.chatsystem.service.StatsServiceImpl;
 import com.chatsystem.service.UserService;
@@ -71,6 +73,12 @@ public class ServerConfig {
         return new GroupServiceImpl();
     }
 
+    /** Gợi ý tin nhắn: gọi LLM ở máy chủ, khoá llm.api.key chỉ nằm trên máy chủ. */
+    @Bean
+    public LlmService llmService() {
+        return new LlmServiceImpl();
+    }
+
     /**
      * Cổng socket nhận kết nối từ ứng dụng. Mở khi Spring khởi động, đóng khi Spring tắt.
      * Cổng lấy từ khoá {@code server.port} trong config.properties (mặc định 9000).
@@ -78,7 +86,7 @@ public class ServerConfig {
     @Bean(initMethod = "start", destroyMethod = "close")
     public ServiceServer serviceServer(AuthService auth, UserService user, AdminUserService adminUser,
                                        FriendService friend, ChatService chat, StatsService stats,
-                                       GroupService group) throws IOException {
+                                       GroupService group, LlmService llm) throws IOException {
         int port = AppConfig.getInt("server.port", DEFAULT_PORT);
         ServiceServer server = new ServiceServer(port, new ServiceServer.ConnectionListener() {
             @Override
@@ -103,7 +111,8 @@ public class ServerConfig {
                 .register(FriendService.class, friend)
                 .register(ChatService.class, chat)
                 .register(StatsService.class, stats)
-                .register(GroupService.class, group);
+                .register(GroupService.class, group)
+                .register(LlmService.class, llm);
         // Service báo "đẩy sự kiện cho người này" qua PushPublisher; máy chủ gắn đường đẩy thật tại đây.
         PushPublisher.setSink((userId, event) -> {
             boolean sent = server.push(userId, event);
