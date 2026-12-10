@@ -1,7 +1,10 @@
 package com.chatsystem.admin.ui;
 
 import com.chatsystem.common.ui.BaseDialog;
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
+import com.chatsystem.model.FriendEntry;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.*;
@@ -11,15 +14,15 @@ import java.awt.*;
  * Cột: tên đăng nhập, họ tên, ngày kết bạn (bảng friendships).
  * Mở từ UserManagementPanel:
  * <pre>
- * new FriendListDialog(SwingUtilities.getWindowAncestor(this), "taitp", "Trần Phước Tài").setVisible(true);
+ * new FriendListDialog(SwingUtilities.getWindowAncestor(this), 2, "taitp", "Trần Phước Tài").setVisible(true);
  * </pre>
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
+ * Dữ liệu lấy từ AdminUserService.
  */
 public class FriendListDialog extends BaseDialog {
 
     private final BaseTablePanel table;
 
-    public FriendListDialog(Window owner, String username, String fullName) {
+    public FriendListDialog(Window owner, int userId, String username, String fullName) {
         super(owner, "Danh sách bạn bè", "Người dùng: " + fullName + " (" + username + ")");
 
         // Tiêu đề đã nằm ở đầu dialog nên bảng không cần tiêu đề riêng
@@ -33,29 +36,23 @@ public class FriendListDialog extends BaseDialog {
         table.setColumnWidth(1, 220);
         table.setPreferredSize(new Dimension(640, 380));
 
-        loadMockData();
+        load(userId);
 
         setContent(table);
         setViewOnly();
         finish();
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1 (9 bạn trực tiếp, khớp màn Số lượng bạn bè). */
-    private void loadMockData() {
-        Object[][] rows = {
-                {"khangndh", "Nguyễn Đặng Hoàng Khang", "2026-09-03"},
-                {"nhanntt", "Nguyễn Trần Trung Nhân", "2026-09-03"},
-                {"lanpt", "Phạm Thị Lan", "2026-09-16"},
-                {"minhlq", "Lê Quang Minh", "2026-09-21"},
-                {"huongvt", "Võ Thu Hương", "2026-10-04"},
-                {"baodq", "Đỗ Quốc Bảo", "2026-10-12"},
-                {"ducnm", "Ngô Minh Đức", "2026-10-30"},
-                {"anhht", "Hoàng Tuấn Anh", "2026-11-06"},
-                {"myltk", "Lê Thị Kiều My", "2026-11-11"},
-        };
-        for (Object[] r : rows) {
-            table.addRow(r);
-        }
+    /** Tải bạn bè của người dùng từ máy chủ (luồng nền). */
+    private void load(int userId) {
+        Async.run(() -> Services.adminUser().listFriends(userId), list -> {
+            java.util.List<Object[]> rows = new java.util.ArrayList<>();
+            for (FriendEntry f : list) {
+                rows.add(new Object[]{f.getUsername(), f.getFullName(),
+                        f.getSince() == null ? "" : f.getSince().toLocalDate().toString()});
+            }
+            table.setRows(rows);
+        });
     }
 
     public BaseTablePanel getTablePanel() { return table; }

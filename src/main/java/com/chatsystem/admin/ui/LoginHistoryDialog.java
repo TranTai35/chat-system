@@ -1,7 +1,10 @@
 package com.chatsystem.admin.ui;
 
 import com.chatsystem.common.ui.BaseDialog;
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseTablePanel;
+import com.chatsystem.model.LoginRecord;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import java.awt.*;
@@ -11,15 +14,18 @@ import java.awt.*;
  * Cột: thời gian, địa chỉ IP (bảng login_history).
  * Mở từ UserManagementPanel:
  * <pre>
- * new LoginHistoryDialog(SwingUtilities.getWindowAncestor(this), "taitp", "Trần Phước Tài").setVisible(true);
+ * new LoginHistoryDialog(SwingUtilities.getWindowAncestor(this), 2, "taitp", "Trần Phước Tài").setVisible(true);
  * </pre>
- * Phiên bản 1: chỉ giao diện + dữ liệu giả, chưa xử lý sự kiện.
+ * Dữ liệu lấy từ AdminUserService.
  */
 public class LoginHistoryDialog extends BaseDialog {
 
+    private static final java.time.format.DateTimeFormatter TIME_FMT =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
     private final BaseTablePanel table;
 
-    public LoginHistoryDialog(Window owner, String username, String fullName) {
+    public LoginHistoryDialog(Window owner, int userId, String username, String fullName) {
         super(owner, "Lịch sử đăng nhập", "Người dùng: " + fullName + " (" + username + ")");
 
         // Tiêu đề đã nằm ở đầu dialog nên bảng không cần tiêu đề riêng
@@ -33,28 +39,23 @@ public class LoginHistoryDialog extends BaseDialog {
         table.setColumnWidth(0, 200);
         table.setPreferredSize(new Dimension(520, 380));
 
-        loadMockData();
+        load(userId);
 
         setContent(table);
         setViewOnly();
         finish();
     }
 
-    /** Dữ liệu giả để chụp hình báo cáo Phiên bản 1. */
-    private void loadMockData() {
-        Object[][] rows = {
-                {"2026-11-17 08:12", "113.161.24.10"},
-                {"2026-11-15 21:40", "113.161.24.10"},
-                {"2026-11-12 19:05", "192.168.1.15"},
-                {"2026-11-03 07:48", "113.161.24.10"},
-                {"2026-10-20 18:52", "113.161.24.10"},
-                {"2026-10-08 22:15", "14.186.77.203"},
-                {"2026-09-25 09:30", "113.161.24.10"},
-                {"2026-09-01 14:02", "113.161.24.10"},
-        };
-        for (Object[] r : rows) {
-            table.addRow(r);
-        }
+    /** Tải lịch sử đăng nhập của người dùng từ máy chủ (luồng nền). */
+    private void load(int userId) {
+        Async.run(() -> Services.adminUser().listLogins(userId), list -> {
+            java.util.List<Object[]> rows = new java.util.ArrayList<>();
+            for (LoginRecord r : list) {
+                rows.add(new Object[]{r.getLoginAt() == null ? "" : r.getLoginAt().format(TIME_FMT),
+                        r.getIpAddress() == null ? "-" : r.getIpAddress()});
+            }
+            table.setRows(rows);
+        });
     }
 
     public BaseTablePanel getTablePanel() { return table; }

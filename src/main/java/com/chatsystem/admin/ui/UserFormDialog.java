@@ -15,7 +15,7 @@ import java.awt.*;
  * <pre>
  * new UserFormDialog(SwingUtilities.getWindowAncestor(this)).setVisible(true);
  * </pre>
- * Phiên bản 1: chỉ giao diện, chưa xử lý sự kiện.
+ * Nút chính do màn Quản lý người dùng gắn xử lý (gọi AdminUserService).
  */
 public class UserFormDialog extends BaseDialog {
 
@@ -25,6 +25,8 @@ public class UserFormDialog extends BaseDialog {
     private final JTextField dobField;
     private final JComboBox<String> genderBox;
     private final JTextField emailField;
+    /** Chỉ có khi thêm mới (null khi sửa). */
+    private final JPasswordField passwordField;
 
     /** Dialog thêm người dùng mới. */
     public UserFormDialog(Window owner) {
@@ -55,6 +57,7 @@ public class UserFormDialog extends BaseDialog {
         dobField = form.addField("Ngày sinh", UiUtil.textField("yyyy-MM-dd", 20));
         genderBox = form.addField("Giới tính", new JComboBox<>(new String[]{"Nam", "Nữ", "Khác"}));
         emailField = form.addField("Email", UiUtil.textField("vd: ban@example.com", 20));
+        passwordField = edit ? null : form.addField("Mật khẩu", UiUtil.passwordField("", 20));
 
         usernameField.setEnabled(!edit);   // tên đăng nhập chỉ nhập khi thêm mới
 
@@ -63,7 +66,10 @@ public class UserFormDialog extends BaseDialog {
         finish();
     }
 
-    // Getter để gắn sự kiện ở Phiên bản 2
+    /** Ô mật khẩu khi thêm mới; null khi sửa. */
+    public JPasswordField getPasswordField() { return passwordField; }
+
+    // Getter để gắn sự kiện
     public JTextField getUsernameField() { return usernameField; }
     public JTextField getFullNameField() { return fullNameField; }
     public JTextField getAddressField() { return addressField; }

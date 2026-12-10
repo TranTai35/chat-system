@@ -183,7 +183,7 @@ public class AuthServiceImpl implements AuthService {
         userDao.updatePassword(userId, PasswordUtil.hash(newRaw));
     }
 
-    private static void checkNewPassword(String rawPassword) {
+    static void checkNewPassword(String rawPassword) {
         if (rawPassword == null || rawPassword.length() < MIN_PASSWORD_LENGTH) {
             throw new ServiceException("Mật khẩu phải có ít nhất " + MIN_PASSWORD_LENGTH + " ký tự.");
         }
