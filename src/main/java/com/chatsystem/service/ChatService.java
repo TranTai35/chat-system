@@ -3,6 +3,7 @@ package com.chatsystem.service;
 import com.chatsystem.dao.MessageDao;
 import com.chatsystem.model.ConversationSummary;
 import com.chatsystem.model.Message;
+import com.chatsystem.model.MessageSearchResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,6 +95,34 @@ public interface ChatService {
      * @throws ServiceException tin không tồn tại hoặc không thuộc cuộc chat của mình
      */
     void hideMessage(long messageId);
+
+    /** Số tin tối đa xoá được trong 1 lần {@link #hideMessages}. */
+    int MAX_HIDE_AT_ONCE = 500;
+
+    /**
+     * "Xoá nhiều tin" phía mình (chọn nhiều tin trong khung chat rồi xoá 1 lần), trong 1 transaction:
+     * hoặc ẩn hết, hoặc không ẩn tin nào. Tin đã ẩn rồi thì bỏ qua.
+     *
+     * @return số tin vừa ẩn thêm
+     * @throws ServiceException danh sách rỗng / quá {@value #MAX_HIDE_AT_ONCE} tin, có tin không tồn tại
+     *                          hoặc không thuộc cuộc chat của mình
+     */
+    int hideMessages(List<Long> messageIds);
+
+    /** Số dòng tối đa {@link #searchMessages} trả về. */
+    int SEARCH_LIMIT = 200;
+    /** Từ khoá dài tối đa. */
+    int MAX_KEYWORD_LENGTH = 100;
+
+    /**
+     * Màn "Tìm trong tin nhắn": tìm {@code keyword} trong mọi cuộc chat của mình, không phân biệt hoa thường
+     * và dấu ("hop" ra "Họp"). Bỏ tin đã xoá phía mình, tin trước mốc xoá lịch sử, và nhóm mã hoá
+     * (máy chủ không đọc được; tìm trong nhóm mã hoá thì dùng ô tìm trong cuộc chat). Mới nhất trước,
+     * tối đa {@value #SEARCH_LIMIT} dòng.
+     *
+     * @throws ServiceException từ khoá trống hoặc dài quá {@value #MAX_KEYWORD_LENGTH} ký tự
+     */
+    List<MessageSearchResult> searchMessages(String keyword);
 
     /**
      * "Xoá toàn bộ lịch sử" phía mình: ẩn mọi tin gửi tới lúc này, tin gửi sau đó vẫn hiện.

@@ -4,6 +4,7 @@ import com.chatsystem.common.db.Db;
 import com.chatsystem.model.Conversation;
 import com.chatsystem.model.ConversationSummary;
 import com.chatsystem.model.Message;
+import com.chatsystem.model.MessageSearchResult;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -11,7 +12,10 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -254,6 +258,79 @@ public class MessageDao {
                 ps -> {
                     ps.setInt(1, userId);
                     ps.setLong(2, messageId);
+                });
+    }
+
+    /**
+     * "Xoá nhiều tin" phía {@code userId} trong transaction đang chạy. Tin đã ẩn rồi thì bỏ qua.
+     *
+     * @return số tin vừa ẩn thêm
+     */
+    public int hideAll(Connection c, int userId, Collection<Long> messageIds) throws SQLException {
+        int n = 0;
+        for (long id : messageIds) {
+            n += Db.update(c, "INSERT INTO message_hidden (user_id, message_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                    ps -> {
+                        ps.setInt(1, userId);
+                        ps.setLong(2, id);
+                    });
+        }
+        return n;
+    }
+
+    /**
+     * Cuộc chat chứa từng tin (id tin -> id cuộc chat). Tin không còn trong CSDL thì không có trong kết quả.
+     */
+    public Map<Long, Integer> conversationOf(Collection<Long> messageIds) {
+        Map<Long, Integer> out = new LinkedHashMap<>();
+        for (long id : messageIds) {
+            Db.queryOne("SELECT conversation_id FROM messages WHERE id = ?", ps -> ps.setLong(1, id),
+                    rs -> rs.getInt(1)).ifPresent(conv -> out.put(id, conv));
+        }
+        return out;
+    }
+
+    /**
+     * Tìm tin chứa {@code keyword} trong mọi cuộc chat của {@code userId}, không phân biệt hoa thường và dấu
+     * ({@code unaccent(...) ILIKE unaccent(...)}). Bỏ tin đã xoá phía mình, tin trước mốc xoá lịch sử và
+     * nhóm mã hoá (máy chủ chỉ có bản mã). Mới nhất trước, tối đa {@code limit} dòng.
+     * Ký tự {@code %}, {@code _}, {@code \} trong từ khoá được tìm đúng như gõ.
+     */
+    public List<MessageSearchResult> search(int userId, String keyword, int limit) {
+        String pattern = "%" + keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return Db.query(
+                "SELECT m.id, m.conversation_id, m.sender_id, s.full_name AS sender_name, m.content, m.sent_at, "
+                        + "c.type, c.name, o.full_name AS other_full_name "
+                        + "FROM conversation_members cm "
+                        + "JOIN conversations c ON c.id = cm.conversation_id AND NOT c.is_encrypted "
+                        + "JOIN messages m ON m.conversation_id = c.id "
+                        + "LEFT JOIN users s ON s.id = m.sender_id "
+                        + "LEFT JOIN conversation_members om ON c.type = 'PRIVATE' "
+                        + "     AND om.conversation_id = c.id AND om.user_id <> cm.user_id "
+                        + "LEFT JOIN users o ON o.id = om.user_id "
+                        + "WHERE cm.user_id = ? AND m.iv IS NULL "
+                        + "  AND unaccent(m.content) ILIKE unaccent(?) "
+                        + "  AND " + VISIBLE_TO_MEMBER + " "
+                        + "ORDER BY m.sent_at DESC, m.id DESC LIMIT ?",
+                ps -> {
+                    ps.setInt(1, userId);
+                    ps.setString(2, pattern);
+                    ps.setInt(3, limit);
+                },
+                rs -> {
+                    MessageSearchResult r = new MessageSearchResult();
+                    r.setMessageId(rs.getLong("id"));
+                    r.setConversationId(rs.getInt("conversation_id"));
+                    int sender = rs.getInt("sender_id");
+                    r.setSenderId(rs.wasNull() ? null : sender);
+                    r.setSenderName(rs.getString("sender_name"));
+                    r.setContent(rs.getString("content"));
+                    r.setSentAt(toLocal(rs.getTimestamp("sent_at")));
+                    r.setGroup("GROUP".equals(rs.getString("type")));
+                    r.setConversationTitle(r.isGroup() ? rs.getString("name")
+                            : rs.getString("other_full_name") != null ? rs.getString("other_full_name")
+                            : "Người dùng đã bị xoá");
+                    return r;
                 });
     }
 

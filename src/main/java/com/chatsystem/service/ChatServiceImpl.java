@@ -10,6 +10,7 @@ import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.Conversation;
 import com.chatsystem.model.ConversationSummary;
 import com.chatsystem.model.Message;
+import com.chatsystem.model.MessageSearchResult;
 import com.chatsystem.model.User;
 import com.chatsystem.net.PushEvent;
 
@@ -200,6 +201,40 @@ public class ChatServiceImpl implements ChatService {
                 .orElseThrow(() -> new ServiceException("Tin nhắn này không còn nữa."));
         checkMember(m.getConversationId(), me);
         messageDao.hide(me, messageId);
+    }
+
+    @Override
+    public int hideMessages(List<Long> messageIds) {
+        int me = Session.currentUserId();
+        if (messageIds == null || messageIds.isEmpty()) {
+            throw new ServiceException("Chưa chọn tin nhắn nào.");
+        }
+        java.util.Set<Long> ids = new java.util.LinkedHashSet<>(messageIds);
+        ids.remove(null);
+        if (ids.size() > MAX_HIDE_AT_ONCE) {
+            throw new ServiceException("Mỗi lần xoá tối đa " + MAX_HIDE_AT_ONCE + " tin.");
+        }
+        java.util.Map<Long, Integer> convOf = messageDao.conversationOf(ids);
+        if (convOf.size() != ids.size()) {
+            throw new ServiceException("Có tin nhắn không còn nữa. Hãy tải lại cuộc trò chuyện.");
+        }
+        for (int conv : new java.util.HashSet<>(convOf.values())) {
+            checkMember(conv, me);
+        }
+        return Db.transaction(c -> messageDao.hideAll(c, me, ids));
+    }
+
+    @Override
+    public List<MessageSearchResult> searchMessages(String keyword) {
+        int me = Session.currentUserId();
+        String k = keyword == null ? "" : keyword.strip();
+        if (k.isEmpty()) {
+            throw new ServiceException("Nhập từ khoá cần tìm.");
+        }
+        if (k.length() > MAX_KEYWORD_LENGTH) {
+            throw new ServiceException("Từ khoá dài quá " + MAX_KEYWORD_LENGTH + " ký tự.");
+        }
+        return messageDao.search(me, k, SEARCH_LIMIT);
     }
 
     @Override
