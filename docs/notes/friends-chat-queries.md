@@ -148,6 +148,55 @@ INSERT INTO messages (conversation_id, sender_id, content) VALUES (1, 4, 'Tin th
 ```
 Tin nhóm mã hoá thì thêm `iv` và `key_version` (đợt 5).
 
+## Chat riêng thời gian thực (issue #61)
+
+### 11. Danh sách hội thoại
+`MessageDao.findConversations(userId)`. Mỗi cuộc chat của mình kèm: người bên kia (chat riêng) và có online không (điều kiện chung `UserDao.onlineSql`), tin cuối mình còn thấy (`LATERAL ... ORDER BY m.id DESC LIMIT 1`, đã trừ tin xoá phía mình và trước `cleared_at`), số tin chưa đọc (tin của người khác gửi sau `last_read_at`, chưa mở lần nào thì tính từ `joined_at`).
+
+```sql
+SELECT c.id, c.type, c.name, c.is_encrypted,
+       o.id AS other_id, o.full_name, (o.is_online AND o.last_seen >= LOCALTIMESTAMP - INTERVAL '3 minutes') AS other_online,
+       lm.content, lm.sent_at,
+       (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id
+           AND (m.sender_id IS NULL OR m.sender_id <> cm.user_id)
+           AND m.sent_at > COALESCE(cm.last_read_at, cm.joined_at)
+           AND (cm.cleared_at IS NULL OR m.sent_at > cm.cleared_at)
+           AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = cm.user_id AND h.message_id = m.id)) AS unread
+  FROM conversation_members cm
+  JOIN conversations c ON c.id = cm.conversation_id
+  LEFT JOIN conversation_members om ON c.type = 'PRIVATE' AND om.conversation_id = c.id AND om.user_id <> cm.user_id
+  LEFT JOIN users o ON o.id = om.user_id
+  LEFT JOIN LATERAL (SELECT m.content, m.sent_at FROM messages m
+                      WHERE m.conversation_id = c.id
+                        AND (cm.cleared_at IS NULL OR m.sent_at > cm.cleared_at)
+                        AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = cm.user_id AND h.message_id = m.id)
+                      ORDER BY m.id DESC LIMIT 1) lm ON TRUE
+ WHERE cm.user_id = 4
+ ORDER BY COALESCE(lm.sent_at, c.created_at) DESC, c.id DESC;
+```
+Dữ liệu mẫu: `nhanntt` có 5 cuộc chat (3 riêng, 2 nhóm); chat với `lanpt` có 1 tin chưa đọc ("Ok bạn, mai gửi nhé"). `sample_data.sql` đặt `last_read_at` của mọi người bằng tin cuối (đã đọc hết), trừ ví dụ này.
+
+### 12. Tạo chat riêng khi hai người chưa chat lần nào (1 transaction)
+```sql
+BEGIN;
+INSERT INTO conversations (type, private_key, created_by) VALUES ('PRIVATE', '4_11', 4)
+ON CONFLICT (private_key) DO NOTHING RETURNING id;            -- 1 dòng; người đến sau: 0 dòng -> SELECT id theo private_key
+INSERT INTO conversation_members (conversation_id, user_id, role, last_read_at)
+VALUES (17, 4, 'MEMBER', LOCALTIMESTAMP(3)), (17, 11, 'MEMBER', LOCALTIMESTAMP(3))
+ON CONFLICT DO NOTHING;                                        -- 2 dòng
+COMMIT;
+```
+Thử 8 luồng cùng mở chat giữa `thaonp` và `tuanpm`: chỉ có 1 dòng `conversations`, 2 thành viên, không luồng nào lỗi.
+
+### 13. Đã đọc, xoá 1 tin, xoá toàn bộ lịch sử (phía mình)
+```sql
+UPDATE conversation_members SET last_read_at = LOCALTIMESTAMP(3) WHERE conversation_id = 17 AND user_id = 4;
+INSERT INTO message_hidden (user_id, message_id) VALUES (4, 62) ON CONFLICT DO NOTHING;
+UPDATE conversation_members SET cleared_at = LOCALTIMESTAMP(3), last_read_at = LOCALTIMESTAMP(3)
+ WHERE conversation_id = 17 AND user_id = 11;
+```
+Mốc thời gian lấy bằng giờ CSDL (`LOCALTIMESTAMP(3)`), cùng đồng hồ với `messages.sent_at`. Gửi tin xong service đọc lại tin theo id để giờ gửi trả về cũng là giờ CSDL.
+
 ## Quy tắc kiểm tra ở service
 
 Bản PostgreSQL có thêm `CHECK` ở CSDL cho "không tự kết bạn / gửi lời mời / chặn / báo cáo chính mình" (MySQL không cho `CHECK` trên cột khoá ngoại có `CASCADE`). Service vẫn kiểm tra trước để báo lỗi dễ hiểu thay vì lỗi CSDL.
@@ -159,5 +208,9 @@ Bản PostgreSQL có thêm `CHECK` ở CSDL cho "không tự kết bạn / gửi
 | Chặn thì huỷ kết bạn và xoá lời mời giữa 2 người, trong 1 transaction | `FriendService.block` |
 | Đồng ý lời mời: xoá lời mời + thêm 2 dòng bạn bè trong 1 transaction | `FriendService.acceptRequest` |
 | Chỉ thành viên mới được đọc và gửi tin; tin không rỗng, tối đa 2000 ký tự | `ChatService.loadMessages`, `sendText` |
+| Chat riêng: một trong hai người đã chặn người kia thì không gửi được tin; chưa có cuộc chat thì không tạo được (có rồi vẫn mở xem lịch sử) | `ChatService.sendText`, `openPrivateConversation` |
+| Không nhắn cho chính mình, cho admin hay người không tồn tại | `ChatService.openPrivateConversation` |
+| Nhóm mã hoá không nhận tin bản rõ (mã hoá nhóm làm ở đợt sau) | `ChatService.sendText` |
+| Xoá tin / xoá lịch sử / đánh dấu đã đọc chỉ trong cuộc chat mình là thành viên | `ChatService.hideMessage`, `clearHistory`, `markRead` |
 
 Đã thử các quy tắc trên bằng một chương trình nhỏ gọi thẳng `FriendService`, `ChatService` với dữ liệu mẫu: 34/34 ca đúng (gồm cả các ca phải báo lỗi).

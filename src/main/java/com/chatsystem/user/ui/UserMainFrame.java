@@ -66,13 +66,13 @@ public class UserMainFrame extends JFrame {
         // Bấm "Nhắn tin" ở màn Bạn bè đang online -> chuyển sang "Tin nhắn", mở chat riêng với người đó
         onlineFriendPanel.setOpenChatHandler(friend -> {
             menu.show("Tin nhắn");
-            chatPanel.openPrivateChat(friend.getFullName(), true);
+            chatPanel.openPrivateChat(friend.getId());
         });
 
         // Bấm "Nhắn tin" ở màn Tìm người -> chuyển sang "Tin nhắn", mở chat riêng với người đó
         findPeoplePanel.setOpenChatHandler(person -> {
             menu.show("Tin nhắn");
-            chatPanel.openPrivateChat(person.getFullName(), false);
+            chatPanel.openPrivateChat(person.getId());
         });
 
         // Bấm 1 kết quả tìm kiếm -> chuyển sang "Tin nhắn", mở hội thoại và nhảy tới tin khớp từ khoá

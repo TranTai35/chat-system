@@ -249,7 +249,11 @@ SELECT cm.conversation_id, cm.user_id, 1,
   FROM conversation_members cm
  WHERE cm.conversation_id IN (11, 15);
 
--- Đã đọc / xoá lịch sử phía mình
+-- Đã đọc / xoá lịch sử phía mình.
+-- Mặc định mọi thành viên đã đọc hết tin hiện có (số "chưa đọc" ở danh sách hội thoại tính từ đây);
+-- riêng nhanntt còn 1 tin chưa đọc của lanpt (câu ngay sau).
+UPDATE conversation_members cm
+   SET last_read_at = (SELECT MAX(m.sent_at) FROM messages m WHERE m.conversation_id = cm.conversation_id);
 UPDATE conversation_members SET last_read_at = '2026-11-20 10:20:30'      -- nhanntt chưa đọc tin 10:21 của lanpt
  WHERE conversation_id = 1 AND user_id = 4;
 UPDATE conversation_members SET last_read_at = '2026-11-20 10:21:30'
