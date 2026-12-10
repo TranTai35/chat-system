@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
 /**
  * User. Dialog tạo nhóm chat (wireframe user/02-create-group-dialog).
  * Nhập tên nhóm, tìm bạn bè, tích chọn tối thiểu 1 thành viên rồi bấm "Tạo nhóm".
+ * Ô "Mã hoá đầu cuối" tạo nhóm mã hoá ({@code GroupService.createGroup(name, ids, true)}): máy chủ chỉ lưu bản mã,
+ * chỉ thành viên đọc được (xem {@code GroupCrypto}).
  * Danh sách bạn bè lấy từ {@code FriendService.listFriends}; "Tạo nhóm" gọi {@code GroupService.createGroup}
  * (quy tắc kiểm tra ở service, lỗi hiện thành hộp thoại và dialog giữ nguyên để sửa).
  * Mở từ màn Bạn bè đang online (nút "+ Tạo nhóm") và khung chat:
@@ -44,6 +46,7 @@ public class CreateGroupDialog extends BaseDialog {
     private final DefaultTableModel model;
     private final JTable table;
     private final JLabel selectedLabel = UiUtil.muted("");
+    private final JCheckBox encryptedBox = new JCheckBox("Mã hoá đầu cuối (chỉ thành viên đọc được tin nhắn)");
 
     /** Bạn bè đang hiện, cùng thứ tự với các dòng của model. */
     private final List<User> friends = new ArrayList<>();
@@ -55,6 +58,10 @@ public class CreateGroupDialog extends BaseDialog {
         FormPanel form = new FormPanel();
         groupNameField = form.addField("Tên nhóm", UiUtil.textField("vd: Nhóm đồ án Java", 20));
         searchField = form.addField("Tìm bạn bè", UiUtil.textField("Tìm theo tên", 20));
+        encryptedBox.setOpaque(false);
+        encryptedBox.setToolTipText("Máy chủ chỉ lưu bản mã. Ai bị xoá khỏi nhóm sẽ không đọc được tin gửi sau đó."
+                + " Không tắt được sau khi tạo nhóm.");
+        form.addFullRow(encryptedBox);
 
         // Bảng chọn thành viên: cột đầu là ô tích (sửa được), 2 cột còn lại chỉ để xem
         model = new DefaultTableModel(new Object[]{"", "Tên đăng nhập", "Họ tên"}, 0) {
@@ -136,7 +143,8 @@ public class CreateGroupDialog extends BaseDialog {
             }
         }
         getPrimaryButton().setEnabled(false);
-        Async.run(() -> Services.group().createGroup(name, memberIds), group -> {
+        boolean encrypted = encryptedBox.isSelected();
+        Async.run(() -> Services.group().createGroup(name, memberIds, encrypted), group -> {
             dispose();
             if (onCreated != null) {
                 onCreated.accept(group);
@@ -167,4 +175,5 @@ public class CreateGroupDialog extends BaseDialog {
     public JTextField getGroupNameField() { return groupNameField; }
     public JTextField getSearchField() { return searchField; }
     public JTable getTable() { return table; }
+    public JCheckBox getEncryptedBox() { return encryptedBox; }
 }

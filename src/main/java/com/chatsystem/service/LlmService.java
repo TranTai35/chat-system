@@ -3,7 +3,8 @@ package com.chatsystem.service;
 import java.util.List;
 
 /**
- * Gợi ý câu trả lời bằng LLM cho nút "Gợi ý" ở khung chat.
+ * Gợi ý câu trả lời ({@link #suggestReplies}, nút "Gợi ý") và chỉnh câu đang gõ ({@link #polishDraft},
+ * nút "Chỉnh câu") bằng LLM ở khung chat.
  *
  * <p>Ở {@code mode=remote} hàm chạy trên máy chủ: máy chủ đọc tin nhắn, gọi LLM bằng khoá
  * {@code llm.api.key} của máy chủ, nên khoá không nằm trên máy người dùng.
@@ -33,4 +34,18 @@ public interface LlmService {
      * @throws ServiceException không phải thành viên cuộc chat, chưa có tin nhắn, thiếu khoá hoặc LLM lỗi
      */
     List<String> suggestReplies(int conversationId);
+
+    /**
+     * Chỉnh câu: nhận bản nháp đang gõ ở ô nhập, nhờ LLM viết lại gọn, rõ, lịch sự, giữ nguyên ý và ngôn ngữ
+     * (cùng cấu hình khoá như {@link #suggestReplies}). Không lưu gì vào CSDL.
+     * Khung chat (nút "Chỉnh câu") thay nội dung ô nhập bằng kết quả, người dùng xem rồi mới bấm Gửi:
+     * <pre>{@code
+     * Async.run(() -> Services.llm().polishDraft(messageField.getText()), messageField::setText);
+     * }</pre>
+     *
+     * @return câu đã chỉnh (1 đoạn, không có dấu ngoặc kép bao ngoài)
+     * @throws ServiceException bản nháp trống / dài quá {@value ChatService#MAX_MESSAGE_LENGTH} ký tự,
+     *                          thiếu khoá hoặc LLM lỗi
+     */
+    String polishDraft(String draft);
 }

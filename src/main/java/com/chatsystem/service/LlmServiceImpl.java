@@ -25,7 +25,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Gợi ý câu trả lời bằng LLM, gọi API dạng OpenAI Chat Completions ({@code POST .../chat/completions}).
+ * Gợi ý câu trả lời và chỉnh câu bằng LLM, gọi API dạng OpenAI Chat Completions ({@code POST .../chat/completions}).
  * Mặc định dùng Gemini qua địa chỉ tương thích OpenAI của Google; đổi {@code llm.url} + {@code llm.model}
  * là dùng được OpenAI hoặc dịch vụ khác cùng chuẩn mà không sửa code.
  *
@@ -54,6 +54,13 @@ public class LlmServiceImpl implements LlmService {
             + "mà người dùng \"Tôi\" có thể gửi tiếp theo. Viết cùng ngôn ngữ và giọng điệu với hội thoại, "
             + "tự nhiên, ngắn gọn (tối đa 30 từ mỗi câu). "
             + "Chỉ trả về các câu gợi ý, mỗi câu một dòng, không đánh số, không giải thích, không thêm dấu ngoặc kép.";
+
+    private static final String POLISH_PROMPT =
+            "Bạn là trợ lý chỉnh câu trong một ứng dụng nhắn tin. Người dùng đưa một tin nhắn nháp. "
+            + "Hãy viết lại cho gọn, rõ ràng, đúng chính tả và lịch sự, giữ nguyên ý, giữ nguyên ngôn ngữ "
+            + "(tiếng Việt thì viết tiếng Việt có dấu), giữ tên riêng, số, đường link và emoji. "
+            + "Không thêm thông tin mới, không trả lời nội dung tin nhắn, không giải thích. "
+            + "Chỉ trả về đúng câu đã chỉnh, không thêm dấu ngoặc kép.";
 
     private final MessageDao messageDao;
     private final AdminStatsDao statsDao;
@@ -88,12 +95,48 @@ public class LlmServiceImpl implements LlmService {
             throw new ServiceException("Chưa có tin nhắn nào để gợi ý câu trả lời.");
         }
 
-        String content = callLlm(apiKey, transcript);
+        String content = callLlm(apiKey, SYSTEM_PROMPT, "Hội thoại (cũ đến mới):\n" + transcript, 0.7);
         List<String> suggestions = parseSuggestions(content);
         if (suggestions.isEmpty()) {
             throw new ServiceException("LLM không đưa ra được gợi ý. Vui lòng thử lại.");
         }
         return suggestions;
+    }
+
+    @Override
+    public String polishDraft(String draft) {
+        Session.currentUserId();   // phải đăng nhập (máy chủ đã chặn người chưa đăng nhập)
+        String text = draft == null ? "" : draft.strip();
+        if (text.isEmpty()) {
+            throw new ServiceException("Hãy gõ tin nhắn trước khi chỉnh câu.");
+        }
+        if (text.length() > ChatService.MAX_MESSAGE_LENGTH) {
+            throw new ServiceException("Tin nhắn dài quá " + ChatService.MAX_MESSAGE_LENGTH + " ký tự.");
+        }
+        String apiKey = AppConfig.get("llm.api.key");
+        if (apiKey == null) {
+            throw new ServiceException("Chức năng chỉnh câu chưa được cấu hình (thiếu llm.api.key trên máy chủ).");
+        }
+        String polished = cleanPolished(callLlm(apiKey, POLISH_PROMPT, "Tin nhắn nháp:\n" + text, 0.3));
+        if (polished.isEmpty()) {
+            throw new ServiceException("LLM không chỉnh được câu này. Vui lòng thử lại.");
+        }
+        return polished.length() > ChatService.MAX_MESSAGE_LENGTH
+                ? polished.substring(0, ChatService.MAX_MESSAGE_LENGTH) : polished;
+    }
+
+    /** Bỏ khoảng trắng thừa, nhãn kiểu "Câu đã chỉnh:" và dấu ngoặc kép bao ngoài mà LLM hay thêm. */
+    static String cleanPolished(String content) {
+        if (content == null) {
+            return "";
+        }
+        String s = content.strip()
+                .replaceFirst("(?iu)^(câu đã chỉnh|tin nhắn đã chỉnh|bản chỉnh|kết quả)\\s*:\\s*", "")
+                .strip();
+        if (s.length() >= 2 && "\"“'".indexOf(s.charAt(0)) >= 0 && "\"”'".indexOf(s.charAt(s.length() - 1)) >= 0) {
+            s = s.substring(1, s.length() - 1).strip();
+        }
+        return s;
     }
 
     /** Ghép {@value #CONTEXT_MESSAGES} tin gần nhất thành dạng "[Tên]: nội dung", tin của mình ghi là "Tôi". */
@@ -129,14 +172,14 @@ public class LlmServiceImpl implements LlmService {
     }
 
     /** Gọi API, trả về nội dung câu trả lời của LLM ({@code choices[0].message.content}). */
-    private String callLlm(String apiKey, String transcript) {
+    private String callLlm(String apiKey, String systemPrompt, String userContent, double temperature) {
         String url = AppConfig.get("llm.url", DEFAULT_URL);
         String model = AppConfig.get("llm.model", DEFAULT_MODEL);
         String body = "{\"model\":" + Json.quote(model)
-                + ",\"temperature\":0.7"
+                + ",\"temperature\":" + temperature
                 + ",\"messages\":["
-                + "{\"role\":\"system\",\"content\":" + Json.quote(SYSTEM_PROMPT) + "},"
-                + "{\"role\":\"user\",\"content\":" + Json.quote("Hội thoại (cũ đến mới):\n" + transcript) + "}"
+                + "{\"role\":\"system\",\"content\":" + Json.quote(systemPrompt) + "},"
+                + "{\"role\":\"user\",\"content\":" + Json.quote(userContent) + "}"
                 + "]}";
 
         HttpRequest request;
