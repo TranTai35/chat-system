@@ -4,6 +4,7 @@ import com.chatsystem.common.Session;
 import com.chatsystem.dao.FriendDao;
 import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.FriendRequest;
+import com.chatsystem.model.BlockedUser;
 import com.chatsystem.model.PersonResult;
 import com.chatsystem.model.User;
 import java.util.List;
@@ -70,6 +71,16 @@ public interface FriendService {
      * @throws ServiceException chặn chính mình
      */
     void block(int userId);
+
+    /** Danh sách người mình đã chặn, mới chặn nhất lên đầu (màn Đã chặn). */
+    List<BlockedUser> listBlocked();
+
+    /**
+     * Bỏ chặn một người. Không tự kết bạn lại; hai người phải gửi lời mời như bình thường.
+     *
+     * @throws ServiceException người này hiện không bị mình chặn
+     */
+    void unblock(int userId);
 
     /**
      * Tìm người (màn Tìm người) theo tên đăng nhập hoặc họ tên, không phân biệt hoa thường và dấu, tối đa 50 người.

@@ -6,6 +6,7 @@ import com.chatsystem.common.db.DbException;
 import com.chatsystem.dao.FriendDao;
 import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.FriendRequest;
+import com.chatsystem.model.BlockedUser;
 import com.chatsystem.model.PersonResult;
 import com.chatsystem.model.User;
 
@@ -164,6 +165,18 @@ public class FriendServiceImpl implements FriendService {
             friendDao.deleteRequestsBetween(c, me, userId);
             return null;
         });
+    }
+
+    @Override
+    public List<BlockedUser> listBlocked() {
+        return friendDao.listBlocked(Session.currentUserId());
+    }
+
+    @Override
+    public void unblock(int userId) {
+        if (friendDao.deleteBlock(Session.currentUserId(), userId) == 0) {
+            throw new ServiceException("Người này hiện không bị bạn chặn.");
+        }
     }
 
     @Override

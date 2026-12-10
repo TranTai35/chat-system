@@ -43,6 +43,7 @@ public class UserMainFrame extends JFrame {
         menu.addItem("Bạn bè đang online", onlineFriendPanel);
         FindPeoplePanel findPeoplePanel = new FindPeoplePanel();
         menu.addItem("Tìm người", findPeoplePanel);
+        menu.addItem("Đã chặn", new BlockListPanel());
         menu.addItem("Tìm trong tin nhắn", messageSearchPanel);
 
         menu.addFooterItem("Tài khoản", new ProfilePanel());

@@ -10,6 +10,7 @@ import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.GroupMember;
 import com.chatsystem.model.User;
 import com.chatsystem.net.PushEvent;
+import com.chatsystem.service.FriendService;
 import com.chatsystem.service.GroupService;
 import com.chatsystem.service.Services;
 
@@ -44,6 +45,7 @@ public class ManageGroupDialog extends BaseDialog {
     public static final String MEMBER = "Thành viên";
 
     private final GroupService groupService = Services.group();
+    private final FriendService friendService = Services.friend();
     private final int groupId;
 
     private final JTextField groupNameField;
@@ -53,6 +55,7 @@ public class ManageGroupDialog extends BaseDialog {
     private final JButton addMemberButton;
     private final JButton makeAdminButton;
     private final JButton removeButton;
+    private final JButton blockButton;
     private final JButton leaveButton;
 
     /** Thành viên đang hiện, cùng thứ tự với các dòng của model. */
@@ -102,6 +105,7 @@ public class ManageGroupDialog extends BaseDialog {
         addMemberButton = members.addAction("+ Thêm thành viên");
         makeAdminButton = members.addAction("Gán / bỏ admin");
         removeButton = members.addAction(UiUtil.dangerButton("Xoá khỏi nhóm"));
+        blockButton = members.addAction(UiUtil.dangerButton("Chặn"));
         leaveButton = members.addAction(UiUtil.dangerButton("Rời nhóm"));
         members.setPreferredSize(new Dimension(700, 270));
 
@@ -118,6 +122,7 @@ public class ManageGroupDialog extends BaseDialog {
         addMemberButton.addActionListener(e -> addMember());
         makeAdminButton.addActionListener(e -> toggleAdmin());
         removeButton.addActionListener(e -> removeSelected());
+        blockButton.addActionListener(e -> blockSelected());
         leaveButton.addActionListener(e -> leave());
 
         if (groupId > 0 && Session.isLoggedIn()) {
@@ -298,6 +303,31 @@ public class ManageGroupDialog extends BaseDialog {
         }, done -> reload());
     }
 
+    /** Chặn thành viên đang chọn (ai trong nhóm cũng chặn được, không cần là admin). Người bị chặn vẫn ở trong nhóm. */
+    private void blockSelected() {
+        GroupMember m = selectedMember();
+        if (m == null) {
+            return;
+        }
+        if (groupId <= 0) {
+            return;   // xem thử giao diện, không có máy chủ
+        }
+        if (m.getUserId() == Session.currentUserId()) {
+            JOptionPane.showMessageDialog(this, "Bạn không thể tự chặn chính mình.");
+            return;
+        }
+        int ok = JOptionPane.showConfirmDialog(this, "Chặn " + m.getFullName() + " (" + m.getUsername() + ")?\n"
+                + "Hai bạn sẽ không còn là bạn bè và không nhắn riêng hay gửi lời mời kết bạn cho nhau được.\n"
+                + "Người này vẫn ở trong nhóm. Xem lại ở mục \"Đã chặn\".",
+                "Chặn", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (ok != JOptionPane.OK_OPTION) {
+            return;
+        }
+        Async.runVoid(() -> friendService.block(m.getUserId()), () ->
+                JOptionPane.showMessageDialog(this, "Đã chặn " + m.getFullName() + ".", "Chặn",
+                        JOptionPane.INFORMATION_MESSAGE));
+    }
+
     private void leave() {
         int ok = JOptionPane.showConfirmDialog(this, "Rời khỏi nhóm này?",
                 "Rời nhóm", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
@@ -321,5 +351,6 @@ public class ManageGroupDialog extends BaseDialog {
     public JButton getAddMemberButton() { return addMemberButton; }
     public JButton getMakeAdminButton() { return makeAdminButton; }
     public JButton getRemoveButton() { return removeButton; }
+    public JButton getBlockButton() { return blockButton; }
     public JButton getLeaveButton() { return leaveButton; }
 }

@@ -3,6 +3,7 @@ package com.chatsystem.dao;
 import com.chatsystem.common.db.Db;
 import com.chatsystem.model.Conversation;
 import com.chatsystem.model.FriendRequest;
+import com.chatsystem.model.BlockedUser;
 import com.chatsystem.model.PersonResult;
 import com.chatsystem.model.User;
 
@@ -148,6 +149,32 @@ public class FriendDao {
     /** {@code blockerId} chặn {@code blockedId}. Đã chặn rồi thì bỏ qua (ON CONFLICT DO NOTHING). */
     public void insertBlock(Connection c, int blockerId, int blockedId) throws SQLException {
         Db.update(c, "INSERT INTO blocks (blocker_id, blocked_id) VALUES (?, ?) ON CONFLICT DO NOTHING", ps -> {
+            ps.setInt(1, blockerId);
+            ps.setInt(2, blockedId);
+        });
+    }
+
+    /** Những người {@code me} đã chặn, mới chặn nhất lên đầu. */
+    public List<BlockedUser> listBlocked(int me) {
+        return Db.query(
+                "SELECT u.id, u.username, u.full_name, b.created_at FROM blocks b "
+                        + "JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? "
+                        + "ORDER BY b.created_at DESC, u.username",
+                ps -> ps.setInt(1, me),
+                rs -> {
+                    BlockedUser u = new BlockedUser();
+                    u.setId(rs.getInt("id"));
+                    u.setUsername(rs.getString("username"));
+                    u.setFullName(rs.getString("full_name"));
+                    java.sql.Timestamp t = rs.getTimestamp("created_at");
+                    u.setBlockedAt(t == null ? null : t.toLocalDateTime());
+                    return u;
+                });
+    }
+
+    /** Bỏ chặn: xoá dòng {@code blocker -> blocked}. Trả về số dòng xoá (0 nếu không có chặn). */
+    public int deleteBlock(int blockerId, int blockedId) {
+        return Db.update("DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?", ps -> {
             ps.setInt(1, blockerId);
             ps.setInt(2, blockedId);
         });
