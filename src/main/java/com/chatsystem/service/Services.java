@@ -92,6 +92,13 @@ public final class Services {
         }
     }
 
+    /** Bỏ hàm nghe đã đăng ký bằng {@link #addPushListener} (ví dụ khi đóng dialog). Không có kết nối thì không làm gì. */
+    public static synchronized void removePushListener(java.util.function.Consumer<com.chatsystem.net.PushEvent> listener) {
+        if (client != null) {
+            client.removePushListener(listener);
+        }
+    }
+
     private static <T> T remote(Class<T> type) {
         return client().proxy(type);
     }

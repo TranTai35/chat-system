@@ -1,9 +1,14 @@
 package com.chatsystem.user.ui;
 
+import com.chatsystem.common.Session;
+import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.BaseDialog;
 import com.chatsystem.common.ui.FormPanel;
 import com.chatsystem.common.ui.Theme;
 import com.chatsystem.common.ui.UiUtil;
+import com.chatsystem.model.GroupSummary;
+import com.chatsystem.model.User;
+import com.chatsystem.service.Services;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -11,16 +16,22 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
  * User. Dialog tạo nhóm chat (wireframe user/02-create-group-dialog).
  * Nhập tên nhóm, tìm bạn bè, tích chọn tối thiểu 1 thành viên rồi bấm "Tạo nhóm".
+ * Danh sách bạn bè lấy từ {@code FriendService.listFriends}; "Tạo nhóm" gọi {@code GroupService.createGroup}
+ * (quy tắc kiểm tra ở service, lỗi hiện thành hộp thoại và dialog giữ nguyên để sửa).
  * Mở từ màn Bạn bè đang online (nút "+ Tạo nhóm") và khung chat:
  * <pre>
- * new CreateGroupDialog(SwingUtilities.getWindowAncestor(this)).setVisible(true);
+ * CreateGroupDialog dialog = new CreateGroupDialog(SwingUtilities.getWindowAncestor(this));
+ * dialog.setOnCreated(group -> { ... });   // tuỳ chọn: việc cần làm sau khi tạo xong
+ * dialog.setVisible(true);
  * </pre>
- * Phiên bản 1: chỉ giao diện + bạn bè giả; ô tích chọn và ô tìm chạy được để xem, "Tạo nhóm" chưa xử lý.
  */
 public class CreateGroupDialog extends BaseDialog {
 
@@ -33,6 +44,10 @@ public class CreateGroupDialog extends BaseDialog {
     private final DefaultTableModel model;
     private final JTable table;
     private final JLabel selectedLabel = UiUtil.muted("");
+
+    /** Bạn bè đang hiện, cùng thứ tự với các dòng của model. */
+    private final List<User> friends = new ArrayList<>();
+    private Consumer<GroupSummary> onCreated;
 
     public CreateGroupDialog(Window owner) {
         super(owner, "Tạo nhóm chat", "Chọn tối thiểu 1 thành viên");
@@ -68,8 +83,6 @@ public class CreateGroupDialog extends BaseDialog {
             public void changedUpdate(DocumentEvent e) { filter(sorter); }
         });
         model.addTableModelListener(e -> updateSelectedLabel());
-
-        loadMockData();
         updateSelectedLabel();
 
         JScrollPane scroll = new JScrollPane(table);
@@ -84,20 +97,54 @@ public class CreateGroupDialog extends BaseDialog {
 
         setContent(content);
         setPrimaryText("Tạo nhóm");
+        getPrimaryButton().addActionListener(e -> createGroup());
         finish();
+        loadFriends();
     }
 
-    /** Thêm 1 người bạn vào danh sách chọn. */
+    /** Việc cần làm sau khi nhóm được tạo (ví dụ tải lại danh sách hội thoại). */
+    public void setOnCreated(Consumer<GroupSummary> handler) {
+        this.onCreated = handler;
+    }
+
+    /** Thêm 1 người bạn vào danh sách chọn (dùng khi xem thử giao diện không có đăng nhập). */
     public void addFriend(boolean selected, String username, String fullName) {
         model.addRow(new Object[]{selected, username, fullName});
     }
 
-    /** Dữ liệu giả khớp wireframe: 2 người đã chọn, 2 người chưa. */
-    private void loadMockData() {
-        addFriend(true, "lanpt", "Phạm Thị Lan");
-        addFriend(true, "nhanntt", "Nguyễn Trần Trung Nhân");
-        addFriend(false, "minhlq", "Lê Quang Minh");
-        addFriend(false, "huongvt", "Võ Thu Hương");
+    /** Tải bạn bè của mình (luồng nền) vào bảng chọn. */
+    private void loadFriends() {
+        if (!Session.isLoggedIn()) {
+            return;
+        }
+        Async.run(() -> Services.friend().listFriends(""), list -> {
+            friends.clear();
+            friends.addAll(list);
+            model.setRowCount(0);
+            for (User u : list) {
+                model.addRow(new Object[]{false, u.getUsername(), u.getFullName()});
+            }
+        });
+    }
+
+    private void createGroup() {
+        String name = groupNameField.getText().trim();
+        List<Integer> memberIds = new ArrayList<>();
+        for (int r = 0; r < model.getRowCount() && r < friends.size(); r++) {
+            if (Boolean.TRUE.equals(model.getValueAt(r, COL_CHECK))) {
+                memberIds.add(friends.get(r).getId());
+            }
+        }
+        getPrimaryButton().setEnabled(false);
+        Async.run(() -> Services.group().createGroup(name, memberIds), group -> {
+            dispose();
+            if (onCreated != null) {
+                onCreated.accept(group);
+            }
+        }, error -> {
+            getPrimaryButton().setEnabled(true);
+            Async.showError(error);
+        });
     }
 
     private void filter(TableRowSorter<DefaultTableModel> sorter) {
@@ -116,7 +163,7 @@ public class CreateGroupDialog extends BaseDialog {
         selectedLabel.setText("Đã chọn " + n + " thành viên");
     }
 
-    // Getter để gắn sự kiện ở Phiên bản 2
+    // Getter để gắn sự kiện thêm
     public JTextField getGroupNameField() { return groupNameField; }
     public JTextField getSearchField() { return searchField; }
     public JTable getTable() { return table; }

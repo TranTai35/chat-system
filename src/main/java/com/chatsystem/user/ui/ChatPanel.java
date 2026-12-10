@@ -153,10 +153,20 @@ public class ChatPanel extends JPanel {
         blockItem.addActionListener(e -> blockOther());
 
         // Nhóm: dialog của Khang (tạo / quản lý nhóm)
-        createGroupButton.addActionListener(e -> new CreateGroupDialog(owner()).setVisible(true));
+        createGroupButton.addActionListener(e -> {
+            CreateGroupDialog dialog = new CreateGroupDialog(owner());
+            dialog.setOnCreated(group -> reloadConversations());
+            dialog.setVisible(true);
+        });
         manageGroupItem.addActionListener(e -> {
             if (current != null && current.isGroup()) {
-                new ManageGroupDialog(owner(), current.getTitle()).setVisible(true);
+                ManageGroupDialog dialog = new ManageGroupDialog(owner(), current.getId(), current.getTitle(),
+                        current.isEncrypted());
+                dialog.setVisible(true);   // hộp thoại chặn đến khi đóng
+                if (dialog.hasLeft()) {
+                    showEmptyChat();
+                }
+                reloadConversations();
             }
         });
 
@@ -165,8 +175,18 @@ public class ChatPanel extends JPanel {
             if (PushEvent.NEW_MESSAGE.equals(event.type())
                     && event.payload() instanceof com.chatsystem.model.Message m) {
                 SwingUtilities.invokeLater(() -> onIncomingMessage(m));
-            } else if (PushEvent.PRESENCE_CHANGED.equals(event.type())) {
+            } else if (PushEvent.PRESENCE_CHANGED.equals(event.type())
+                    || PushEvent.GROUP_CHANGED.equals(event.type())) {
                 SwingUtilities.invokeLater(this::reloadConversations);
+            } else if (PushEvent.GROUP_REMOVED.equals(event.type())) {
+                // Mình bị xoá khỏi nhóm: nếu đang mở nhóm đó thì đóng khung chat
+                SwingUtilities.invokeLater(() -> {
+                    if (current != null && current.isGroup() && event.payload() instanceof Integer id
+                            && id == current.getId()) {
+                        showEmptyChat();
+                    }
+                    reloadConversations();
+                });
             }
         });
         // mode=local: không có kênh đẩy, hỏi tin mới mỗi giây
