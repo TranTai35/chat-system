@@ -1,6 +1,8 @@
 package com.chatsystem.dao;
 
 import com.chatsystem.common.db.Db;
+import com.chatsystem.model.FriendEntry;
+import com.chatsystem.model.LoginRecord;
 import com.chatsystem.model.User;
 
 import java.sql.Date;
@@ -160,6 +162,42 @@ public class UserDao {
             ps.setBoolean(1, locked);
             ps.setInt(2, userId);
         }) > 0;
+    }
+
+    /** Xoá tài khoản; bạn bè, lời mời, lịch sử đăng nhập... xoá theo (ON DELETE CASCADE). */
+    public boolean delete(int userId) {
+        return Db.update("DELETE FROM users WHERE id = ?", ps -> ps.setInt(1, userId)) > 0;
+    }
+
+    /** Lịch sử đăng nhập của một người, mới nhất trước. */
+    public List<LoginRecord> findLogins(int userId) {
+        return Db.query("SELECT id, login_at, ip_address FROM login_history WHERE user_id = ? ORDER BY login_at DESC, id DESC",
+                ps -> ps.setInt(1, userId),
+                rs -> {
+                    LoginRecord r = new LoginRecord();
+                    r.setId(rs.getLong("id"));
+                    r.setUserId(userId);
+                    Timestamp t = rs.getTimestamp("login_at");
+                    r.setLoginAt(t == null ? null : t.toLocalDateTime());
+                    r.setIpAddress(rs.getString("ip_address"));
+                    return r;
+                });
+    }
+
+    /** Bạn bè của một người kèm ngày kết bạn, mới kết bạn trước. */
+    public List<FriendEntry> findFriendEntries(int userId) {
+        return Db.query("SELECT u.id, u.username, u.full_name, f.created_at FROM friendships f "
+                        + "JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? ORDER BY f.created_at DESC, u.username",
+                ps -> ps.setInt(1, userId),
+                rs -> {
+                    FriendEntry e = new FriendEntry();
+                    e.setId(rs.getInt("id"));
+                    e.setUsername(rs.getString("username"));
+                    e.setFullName(rs.getString("full_name"));
+                    Timestamp t = rs.getTimestamp("created_at");
+                    e.setSince(t == null ? null : t.toLocalDateTime());
+                    return e;
+                });
     }
 
     // ------------------------------------------------------------------ ánh xạ

@@ -12,6 +12,8 @@ public class LoginRecord implements java.io.Serializable {
     private String username;
     private String fullName;
     private LocalDateTime loginAt;
+    /** Địa chỉ IP lúc đăng nhập; null nếu không ghi lại. */
+    private String ipAddress;
 
     public long getId() { return id; }
     public void setId(long id) { this.id = id; }
@@ -24,6 +26,9 @@ public class LoginRecord implements java.io.Serializable {
 
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }
+
+    public String getIpAddress() { return ipAddress; }
+    public void setIpAddress(String ipAddress) { this.ipAddress = ipAddress; }
 
     public LocalDateTime getLoginAt() { return loginAt; }
     public void setLoginAt(LocalDateTime loginAt) { this.loginAt = loginAt; }

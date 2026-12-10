@@ -13,7 +13,7 @@ import java.awt.*;
  * <pre>
  * new ChangePasswordDialog(SwingUtilities.getWindowAncestor(this), "taitp").setVisible(true);
  * </pre>
- * Phiên bản 1: chỉ giao diện, chưa xử lý sự kiện.
+ * Nút chính do màn Quản lý người dùng gắn xử lý (gọi AdminUserService).
  */
 public class ChangePasswordDialog extends BaseDialog {
 
@@ -33,7 +33,7 @@ public class ChangePasswordDialog extends BaseDialog {
         finish();
     }
 
-    // Getter để gắn sự kiện ở Phiên bản 2
+    // Getter để gắn sự kiện
     public JPasswordField getNewPasswordField() { return newPasswordField; }
     public JPasswordField getConfirmField() { return confirmField; }
 }

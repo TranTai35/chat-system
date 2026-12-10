@@ -44,6 +44,12 @@ public class ConfirmDialog extends BaseDialog {
     }
 
     /** Xác nhận mở khoá tài khoản (nút chính xanh "Mở khoá"). */
+    public static ConfirmDialog resetPassword(Window owner, String username, String email) {
+        return new ConfirmDialog(owner, "Cấp lại mật khẩu",
+                "Tạo mật khẩu ngẫu nhiên mới cho <b>" + username + "</b> và gửi tới email <b>" + email + "</b>?",
+                "Cấp lại", false);
+    }
+
     public static ConfirmDialog unlock(Window owner, String username) {
         return new ConfirmDialog(owner, "Mở khoá tài khoản",
                 "Cho phép tài khoản <b>" + username + "</b> đăng nhập lại?",
