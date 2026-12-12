@@ -41,13 +41,24 @@ public interface GroupService {
     List<GroupSummary> listMyGroups();
 
     /**
-     * Tạo nhóm: mình là admin nhóm, {@code memberIds} là thành viên (tối thiểu 1 người khác mình,
+     * Tạo nhóm thường (không mã hoá): mình là admin nhóm, {@code memberIds} là thành viên (tối thiểu 1 người khác mình,
      * phải là bạn bè, không bị khoá, không chặn nhau).
      *
      * @return nhóm vừa tạo
      * @throws ServiceException tên trống / quá dài, chưa chọn thành viên, có người không hợp lệ
      */
-    GroupSummary createGroup(String name, List<Integer> memberIds);
+    default GroupSummary createGroup(String name, List<Integer> memberIds) {
+        return createGroup(name, memberIds, false);
+    }
+
+    /**
+     * Tạo nhóm như {@link #createGroup(String, List)}; {@code encrypted = true} là nhóm mã hoá đầu cuối:
+     * máy chủ tạo khoá nhóm đầu tiên, tin nhắn gửi bằng {@code GroupCrypto.sendEncrypted}, máy chủ chỉ lưu bản mã.
+     * Không đổi được nhóm thường thành nhóm mã hoá sau khi tạo.
+     *
+     * @return nhóm vừa tạo
+     */
+    GroupSummary createGroup(String name, List<Integer> memberIds, boolean encrypted);
 
     /**
      * Đổi tên nhóm. Chỉ admin nhóm.

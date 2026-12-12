@@ -1,8 +1,10 @@
 package com.chatsystem.service;
 
 import com.chatsystem.common.Session;
+import com.chatsystem.common.crypto.CryptoUtil;
 import com.chatsystem.common.db.Db;
 import com.chatsystem.dao.FriendDao;
+import com.chatsystem.dao.GroupKeyDao;
 import com.chatsystem.dao.MessageDao;
 import com.chatsystem.dao.UserDao;
 import com.chatsystem.model.Conversation;
@@ -13,6 +15,7 @@ import com.chatsystem.net.PushEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -24,6 +27,13 @@ public class ChatServiceImpl implements ChatService {
     private final MessageDao messageDao;
     private final FriendDao friendDao;
     private final UserDao userDao;
+    private final GroupKeyDao keyDao = new GroupKeyDao();
+
+    /**
+     * Độ dài tối đa của bản mã (Base64): {@value ChatService#MAX_MESSAGE_LENGTH} ký tự, mỗi ký tự tối đa 4 byte UTF-8,
+     * thêm 16 byte mã xác thực GCM, rồi đổi sang Base64 (x4/3).
+     */
+    static final int MAX_CIPHER_LENGTH = ((MAX_MESSAGE_LENGTH * 4 + 16 + 2) / 3) * 4;
 
     public ChatServiceImpl() {
         this(new MessageDao(), new FriendDao(), new UserDao());
@@ -90,8 +100,8 @@ public class ChatServiceImpl implements ChatService {
         Conversation conv = messageDao.findConversation(conversationId)
                 .orElseThrow(() -> new ServiceException("Cuộc trò chuyện không còn nữa."));
         if (conv.isEncrypted()) {
-            // Tin nhóm mã hoá phải mã hoá ở máy người gửi (đợt mã hoá nhóm), không lưu bản rõ.
-            throw new ServiceException("Nhóm mã hoá chưa gửi được tin ở phiên bản này.");
+            // Tin nhóm mã hoá phải mã hoá ở máy người gửi (GroupCrypto.sendEncrypted), máy chủ không lưu bản rõ.
+            throw new ServiceException("Nhóm mã hoá: tin phải gửi bằng GroupCrypto.sendEncrypted.");
         }
         List<Integer> members = messageDao.memberIds(conversationId);
         if (!conv.isGroup()) {
@@ -114,6 +124,63 @@ public class ChatServiceImpl implements ChatService {
         // Báo cho các thành viên khác (đang online) có tin mới; người gửi đã nhận tin qua kết quả trả về.
         // Người offline không nhận gì, tin vẫn nằm trong CSDL và hiện khi họ mở cuộc chat.
         List<Integer> others = new ArrayList<>(members);
+        others.remove(Integer.valueOf(me));
+        PushPublisher.toUsers(others, new PushEvent(PushEvent.NEW_MESSAGE, saved));
+        return saved;
+    }
+
+    @Override
+    public Map<Integer, String> loadGroupKeys(int conversationId) {
+        int me = Session.currentUserId();
+        checkMember(conversationId, me);
+        Conversation conv = messageDao.findConversation(conversationId)
+                .orElseThrow(() -> new ServiceException("Cuộc trò chuyện không còn nữa."));
+        if (!conv.isEncrypted()) {
+            throw new ServiceException("Đây không phải nhóm mã hoá.");
+        }
+        return new java.util.LinkedHashMap<>(keyDao.keysOf(conversationId, me));
+    }
+
+    @Override
+    public Message sendEncrypted(int conversationId, String cipherText, String iv, int keyVersion) {
+        int me = Session.currentUserId();
+        if (!CryptoUtil.isBase64(iv, CryptoUtil.GCM_IV_BYTES)) {
+            throw new ServiceException("Tin mã hoá không hợp lệ (IV).");
+        }
+        if (cipherText == null || cipherText.length() > MAX_CIPHER_LENGTH || !CryptoUtil.isBase64(cipherText, -1)) {
+            throw new ServiceException("Tin mã hoá không hợp lệ hoặc dài quá " + MAX_MESSAGE_LENGTH + " ký tự.");
+        }
+        checkMember(conversationId, me);
+
+        Message m = new Message();
+        m.setConversationId(conversationId);
+        m.setSenderId(me);
+        m.setContent(cipherText);
+        m.setIv(iv);
+        m.setKeyVersion(keyVersion);
+        long id = Db.transaction(c -> {
+            // FOR SHARE: nếu nhóm đang đổi khoá (thêm / xoá thành viên) thì chờ xong rồi mới kiểm tra phiên bản,
+            // nên không có tin nào dùng khoá cũ sau khi đã xoá thành viên.
+            GroupKeyDao.GroupKeyState state = keyDao.lockForShare(c, conversationId)
+                    .orElseThrow(() -> new ServiceException("Đây không phải nhóm mã hoá."));
+            if (!state.encrypted()) {
+                throw new ServiceException("Đây không phải nhóm mã hoá.");
+            }
+            if (keyVersion != state.keyVersion()) {
+                throw new ServiceException("Khoá của nhóm vừa thay đổi. Vui lòng gửi lại.");
+            }
+            if (!keyDao.hasKey(c, conversationId, me, keyVersion)) {
+                throw new ServiceException("Bạn chưa có khoá mới của nhóm này. Hãy đăng nhập lại rồi thử lại.");
+            }
+            if (!messageDao.isMember(conversationId, me)) {   // bị xoá khỏi nhóm ngay trước khi gửi
+                throw new ServiceException("Bạn không còn là thành viên của cuộc trò chuyện này.");
+            }
+            return messageDao.insert(c, m);
+        });
+        Message saved = messageDao.findById(id).orElse(m);
+        saved.setId(id);
+
+        List<Integer> others = new ArrayList<>(messageDao.memberIds(conversationId));
         others.remove(Integer.valueOf(me));
         PushPublisher.toUsers(others, new PushEvent(PushEvent.NEW_MESSAGE, saved));
         return saved;

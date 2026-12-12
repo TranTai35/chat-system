@@ -129,12 +129,18 @@ public class GroupDao {
                 }, rs -> rs.getInt(1)).stream().findFirst();
     }
 
-    /** Tạo nhóm mới (chưa có thành viên), trả về id. */
+    /** Tạo nhóm mới (chưa có thành viên, không mã hoá), trả về id. */
     public int insertGroup(Connection c, String name, int createdBy) throws SQLException {
-        return (int) Db.insert(c, "INSERT INTO conversations (type, name, created_by) VALUES ('GROUP', ?, ?)",
+        return insertGroup(c, name, createdBy, false);
+    }
+
+    /** Tạo nhóm mới (chưa có thành viên), {@code encrypted} = nhóm mã hoá đầu cuối; trả về id. */
+    public int insertGroup(Connection c, String name, int createdBy, boolean encrypted) throws SQLException {
+        return (int) Db.insert(c, "INSERT INTO conversations (type, name, created_by, is_encrypted) VALUES ('GROUP', ?, ?, ?)",
                 ps -> {
                     ps.setString(1, name);
                     ps.setInt(2, createdBy);
+                    ps.setBoolean(3, encrypted);
                 });
     }
 
@@ -177,7 +183,7 @@ public class GroupDao {
                 });
     }
 
-    /** Tăng {@code key_version} khi thành viên thay đổi (chuẩn bị cho mã hoá nhóm, xem {@code GroupKeyService}). */
+    /** Tăng {@code key_version} khi thành viên thay đổi (nhóm mã hoá đổi khoá theo, xem {@code GroupKeyService}). */
     public int bumpKeyVersion(Connection c, int groupId) throws SQLException {
         return Db.update(c, "UPDATE conversations SET key_version = key_version + 1 WHERE id = ?",
                 ps -> ps.setInt(1, groupId));

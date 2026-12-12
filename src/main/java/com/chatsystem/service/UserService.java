@@ -27,4 +27,14 @@ public interface UserService {
      * @throws ServiceException không tìm thấy tài khoản, tài khoản là admin, hoặc đã ở đúng trạng thái đó
      */
     void setLocked(int userId, boolean locked);
+
+    /**
+     * Nhóm mã hoá: lưu khoá công khai RSA (Base64, dạng X.509) của <b>người đang đăng nhập</b> vào
+     * {@code users.public_key} (không nhận id nên không ghi được khoá của người khác).
+     * Khoá đổi thì máy chủ đổi khoá các nhóm mã hoá của người này để họ đọc được tin mới.
+     * Màn hình không gọi trực tiếp mà gọi {@code GroupCrypto.ensureKeyPair(username)} sau khi đăng nhập / đăng ký.
+     *
+     * @throws ServiceException chưa đăng nhập, khoá không hợp lệ
+     */
+    void savePublicKey(String publicKey);
 }
