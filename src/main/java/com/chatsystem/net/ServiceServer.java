@@ -171,7 +171,7 @@ public final class ServiceServer implements AutoCloseable {
             }
             try {
                 authorize(request);
-                Object result = Session.runAs(user, () -> method.invoke(impl, request.args()));
+                Object result = Session.runAs(user, clientIp(), () -> method.invoke(impl, request.args()));
                 result = afterCall(request, result);
                 result = sanitize(result);
                 if (result instanceof Optional<?> optional) {
@@ -183,6 +183,12 @@ public final class ServiceServer implements AutoCloseable {
             } catch (Exception e) {
                 return fail(request, e);
             }
+        }
+
+        /** IP của máy đang kết nối (không có port), để ghi vào lịch sử đăng nhập. */
+        private String clientIp() {
+            java.net.InetAddress a = socket.getInetAddress();
+            return a == null ? null : a.getHostAddress();
         }
 
         private Response fail(Request request, Throwable cause) {
@@ -199,7 +205,7 @@ public final class ServiceServer implements AutoCloseable {
          * Kiểm tra quyền trước khi gọi service. Ứng dụng là phía không đáng tin: người dùng có thể tự viết
          * ứng dụng khác nên máy chủ không được chỉ dựa vào việc giao diện ẩn nút.
          * <ul>
-         *   <li>Chưa đăng nhập chỉ được đăng nhập và đăng ký;</li>
+         *   <li>Chưa đăng nhập chỉ được đăng nhập, đăng ký và xin mật khẩu mới (quên mật khẩu);</li>
          *   <li>danh sách/thống kê của admin chỉ admin được gọi;</li>
          *   <li>hàm nhận mã người dùng của chính mình (heartbeat, logout, đổi mật khẩu, sửa hồ sơ)
          *       chỉ được dùng cho người đang đăng nhập trên kết nối này.</li>
@@ -208,7 +214,8 @@ public final class ServiceServer implements AutoCloseable {
         private void authorize(Request r) {
             String service = r.service();
             String method = r.method();
-            if (AuthService.class.getName().equals(service) && ("login".equals(method) || "register".equals(method))) {
+            if (AuthService.class.getName().equals(service)
+                    && ("login".equals(method) || "register".equals(method) || "resetPassword".equals(method))) {
                 return;
             }
             User u = user;

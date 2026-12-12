@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 /**
  * User. Tìm người dùng khác theo tên đăng nhập hoặc họ tên (wireframe user/12-find-people).
  * - Cột: tên đăng nhập, họ tên, quan hệ (Chưa kết bạn / Bạn bè / Đã gửi lời mời / Đã mời bạn / Đã chặn)
- * - Nút: Nhắn tin, Chặn, Báo cáo spam, + Kết bạn (nút chính, ngoài cùng bên phải)
+ * - Nút: Nhắn tin, + Tạo nhóm (với người đang chọn nếu là bạn), Chặn, Báo cáo spam, + Kết bạn (nút chính, ngoài cùng bên phải)
  * Tìm bằng nút "Tìm" hoặc phím Enter: máy chủ tìm không phân biệt hoa thường và dấu, không trả về người
  * đã chặn mình. Ô tìm chỉ để nhập từ khoá, không lọc lại các dòng đang hiện.
  */
@@ -38,6 +38,7 @@ public class FindPeoplePanel extends BaseTablePanel {
     private final JButton searchButton;
     private final JButton chatButton;
     private final JButton blockButton;
+    private final JButton createGroupButton;
     private final JButton reportButton;
     private final JButton addFriendButton;
 
@@ -55,6 +56,7 @@ public class FindPeoplePanel extends BaseTablePanel {
 
         // ----- Nút thao tác: nút thường, nút nguy hiểm, nút chính ngoài cùng bên phải -----
         chatButton = addAction("Nhắn tin");
+        createGroupButton = addAction("+ Tạo nhóm");
         blockButton = addAction(UiUtil.dangerButton("Chặn"));
         reportButton = addAction(UiUtil.dangerButton("Báo cáo spam"));
         addFriendButton = addAction(UiUtil.primaryButton("+ Kết bạn"));
@@ -66,6 +68,7 @@ public class FindPeoplePanel extends BaseTablePanel {
         searchButton.addActionListener(e -> search());
         getSearchField().addActionListener(e -> search());   // Enter trong ô tìm
         chatButton.addActionListener(e -> chatWithSelected());
+        createGroupButton.addActionListener(e -> createGroupWithSelected());
         blockButton.addActionListener(e -> blockSelected());
         reportButton.addActionListener(e -> reportSelected());
         addFriendButton.addActionListener(e -> addFriendSelected());
@@ -121,6 +124,23 @@ public class FindPeoplePanel extends BaseTablePanel {
         if (p != null && openChatHandler != null) {
             openChatHandler.accept(p);
         }
+    }
+
+    /** Mở dialog tạo nhóm, tích sẵn người đang chọn. Nhóm chỉ thêm được bạn bè nên người lạ thì nhắc kết bạn trước. */
+    private void createGroupWithSelected() {
+        PersonResult p = selected();
+        if (p == null) {
+            return;
+        }
+        if (p.getRelation() != PersonResult.Relation.FRIEND) {
+            JOptionPane.showMessageDialog(this,
+                    "Chỉ thêm được bạn bè vào nhóm. Hãy kết bạn với " + p.getFullName() + " trước.",
+                    "Tạo nhóm", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        CreateGroupDialog dialog = new CreateGroupDialog(SwingUtilities.getWindowAncestor(this));
+        dialog.preselect(p.getId());
+        dialog.setVisible(true);
     }
 
     private void reportSelected() {
@@ -192,6 +212,7 @@ public class FindPeoplePanel extends BaseTablePanel {
     public JButton getSearchButton() { return searchButton; }
     public JButton getChatButton() { return chatButton; }
     public JButton getBlockButton() { return blockButton; }
+    public JButton getCreateGroupButton() { return createGroupButton; }
     public JButton getReportButton() { return reportButton; }
     public JButton getAddFriendButton() { return addFriendButton; }
 }

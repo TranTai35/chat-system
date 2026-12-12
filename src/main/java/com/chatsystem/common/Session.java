@@ -18,6 +18,9 @@ public final class Session {
      */
     private static final ThreadLocal<User> PER_THREAD = new ThreadLocal<>();
 
+    /** Địa chỉ IP của máy đang gọi (chỉ server đặt, theo từng luồng xử lý yêu cầu). Chạy 1 máy thì là null. */
+    private static final ThreadLocal<String> CLIENT_ADDRESS = new ThreadLocal<>();
+
     private Session() {
     }
 
@@ -57,6 +60,26 @@ public final class Session {
                 PER_THREAD.set(before);
             }
         }
+    }
+
+    /** Như {@link #runAs(User, java.util.concurrent.Callable)}, kèm địa chỉ IP của máy gọi (để ghi lịch sử đăng nhập). */
+    public static <T> T runAs(User user, String clientAddress, java.util.concurrent.Callable<T> work) throws Exception {
+        String before = CLIENT_ADDRESS.get();
+        CLIENT_ADDRESS.set(clientAddress);
+        try {
+            return runAs(user, work);
+        } finally {
+            if (before == null) {
+                CLIENT_ADDRESS.remove();
+            } else {
+                CLIENT_ADDRESS.set(before);
+            }
+        }
+    }
+
+    /** IP của máy đang gọi qua máy chủ, hoặc {@code null} khi ứng dụng chạy 1 máy (không qua socket). */
+    public static String clientAddress() {
+        return CLIENT_ADDRESS.get();
     }
 
     /** Id người dùng hiện tại; ném lỗi nếu chưa đăng nhập (lỗi lập trình, không phải lỗi của người dùng). */

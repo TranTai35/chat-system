@@ -57,6 +57,20 @@ public interface AuthService {
     void logout(int userId);
 
     /**
+     * Quên mật khẩu: tạo mật khẩu ngẫu nhiên mới và gửi về email của tài khoản. Gọi được khi chưa đăng nhập.
+     * Để người lạ không dò được tài khoản nào tồn tại, tên/email không có thật, tài khoản quản trị, tài khoản
+     * bị khoá hay xin quá {@value #RESET_COOLDOWN_SECONDS} giây một lần đều <b>không báo lỗi</b> (chỉ không gửi gì).
+     * Gửi email không được thì giữ nguyên mật khẩu cũ.
+     *
+     * @param accountOrEmail tên đăng nhập hoặc email
+     * @throws ServiceException chưa nhập, hoặc máy chủ chưa cấu hình email / gửi email lỗi
+     */
+    void resetPassword(String accountOrEmail);
+
+    /** Khoảng cách tối thiểu giữa 2 lần xin mật khẩu mới của cùng một tài khoản. */
+    int RESET_COOLDOWN_SECONDS = 60;
+
+    /**
      * Người dùng tự đổi mật khẩu: phải nhập đúng mật khẩu cũ.
      *
      * @throws ServiceException mật khẩu cũ sai hoặc mật khẩu mới không hợp lệ
