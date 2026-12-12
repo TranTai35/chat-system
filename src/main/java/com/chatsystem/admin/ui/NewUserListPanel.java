@@ -42,8 +42,8 @@ public class NewUserListPanel extends BaseTablePanel {
         super("Người dùng đăng ký mới", new String[]{"Tên đăng nhập", "Họ tên", "Email", "Ngày tạo"});
 
         // ----- Bộ lọc (không gán sẵn ngày cố định) -----
-        setSearchPlaceholder("Tìm theo tên");
-        setSearchColumns(COL_USERNAME, COL_FULLNAME);
+        setSearchPlaceholder("Tìm theo tên hoặc email");
+        setSearchColumns(COL_USERNAME, COL_FULLNAME, COL_EMAIL);
         fromField = addFilter("Từ:", UiUtil.textField("yyyy-MM-dd", 10));
         toField = addFilter("Đến:", UiUtil.textField("yyyy-MM-dd", 10));
 
@@ -53,6 +53,8 @@ public class NewUserListPanel extends BaseTablePanel {
         addSortOption("Cũ nhất", COL_CREATED, SortOrder.ASCENDING);
         addSortOption("Tên (A-Z)", COL_FULLNAME, SortOrder.ASCENDING);
         addSortOption("Tên (Z-A)", COL_FULLNAME, SortOrder.DESCENDING);
+        addSortOption("Email (A-Z)", COL_EMAIL, SortOrder.ASCENDING);
+        addSortOption("Email (Z-A)", COL_EMAIL, SortOrder.DESCENDING);
 
         // ----- Nút thao tác -----
         viewButton = addAction(UiUtil.primaryButton("Xem"));
