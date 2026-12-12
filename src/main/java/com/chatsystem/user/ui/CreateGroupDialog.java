@@ -51,6 +51,8 @@ public class CreateGroupDialog extends BaseDialog {
     /** Bạn bè đang hiện, cùng thứ tự với các dòng của model. */
     private final List<User> friends = new ArrayList<>();
     private Consumer<GroupSummary> onCreated;
+    /** Người cần tích sẵn khi danh sách bạn bè tải xong (mở từ "Tìm người" hoặc "Bạn bè đang online"). */
+    private final java.util.Set<Integer> preselected = new java.util.HashSet<>();
 
     public CreateGroupDialog(Window owner) {
         super(owner, "Tạo nhóm chat", "Chọn tối thiểu 1 thành viên");
@@ -114,6 +116,19 @@ public class CreateGroupDialog extends BaseDialog {
         this.onCreated = handler;
     }
 
+    /**
+     * Tích sẵn người này trong danh sách chọn. Chỉ bạn bè mới có trong danh sách, người khác thì bỏ qua.
+     * Gọi ngay sau khi tạo dialog, trước khi hiện.
+     */
+    public void preselect(int userId) {
+        preselected.add(userId);
+        for (int r = 0; r < friends.size() && r < model.getRowCount(); r++) {
+            if (friends.get(r).getId() == userId) {
+                model.setValueAt(true, r, COL_CHECK);
+            }
+        }
+    }
+
     /** Thêm 1 người bạn vào danh sách chọn (dùng khi xem thử giao diện không có đăng nhập). */
     public void addFriend(boolean selected, String username, String fullName) {
         model.addRow(new Object[]{selected, username, fullName});
@@ -129,7 +144,7 @@ public class CreateGroupDialog extends BaseDialog {
             friends.addAll(list);
             model.setRowCount(0);
             for (User u : list) {
-                model.addRow(new Object[]{false, u.getUsername(), u.getFullName()});
+                model.addRow(new Object[]{preselected.contains(u.getId()), u.getUsername(), u.getFullName()});
             }
         });
     }

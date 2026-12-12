@@ -55,6 +55,12 @@ public class UserDao {
                 ps -> ps.setString(1, username), UserDao::map);
     }
 
+    /** Tìm theo email, không phân biệt hoa thường (khớp chỉ mục LOWER(email)). */
+    public Optional<User> findByEmail(String email) {
+        return Db.queryOne("SELECT " + COLUMNS + " FROM users WHERE LOWER(email) = LOWER(?)",
+                ps -> ps.setString(1, email), UserDao::map);
+    }
+
     public boolean existsByUsername(String username) {
         return Db.queryOne("SELECT 1 FROM users WHERE username = ?",
                 ps -> ps.setString(1, username), rs -> 1).isPresent();

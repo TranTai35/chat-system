@@ -21,7 +21,7 @@ import java.util.function.Consumer;
  * Người dùng. Danh sách bạn bè đang online.
  * - Cột: chấm online, tên đăng nhập, họ tên
  * - Lọc theo tên
- * - Nhắn tin (mở khung chat riêng), + Tạo nhóm (mở dialog tạo nhóm với người đang chọn)
+ * - Nhắn tin (mở khung chat riêng), Chặn, + Tạo nhóm (mở dialog tạo nhóm, tích sẵn người đang chọn)
  * Dữ liệu: bạn bè đang online của người đang đăng nhập qua {@link FriendService}
  * (is_online + last_seen trong 3 phút, điều kiện chung UserDao.onlineSql). Tải lại mỗi lần mở màn.
  */
@@ -36,6 +36,7 @@ public class OnlineFriendPanel extends BaseTablePanel {
 
     private final JButton createGroupButton;
     private final JButton chatButton;
+    private final JButton blockButton;
 
     /** Bạn đang hiện, cùng thứ tự với các dòng của model. */
     private final List<User> shown = new ArrayList<>();
@@ -50,15 +51,23 @@ public class OnlineFriendPanel extends BaseTablePanel {
 
         // ----- Nút thao tác: nút chính "Nhắn tin" ngoài cùng bên phải -----
         createGroupButton = addAction("+ Tạo nhóm");
+        blockButton = addAction(UiUtil.dangerButton("Chặn"));
         chatButton = addAction(UiUtil.primaryButton("Nhắn tin"));
 
         StatusCellRenderer.installDotColumn(getTable(), COL_DOT);
         setColumnWidth(COL_USERNAME, 180);
         setColumnWidth(COL_FULLNAME, 280);
 
-        // Mở dialog tạo nhóm (logic tạo nhóm do Khang nối)
-        createGroupButton.addActionListener(e ->
-                new CreateGroupDialog(SwingUtilities.getWindowAncestor(this)).setVisible(true));
+        // Mở dialog tạo nhóm, tích sẵn người đang chọn (nếu có)
+        createGroupButton.addActionListener(e -> {
+            CreateGroupDialog dialog = new CreateGroupDialog(SwingUtilities.getWindowAncestor(this));
+            int row = getSelectedModelRow();
+            if (row >= 0 && row < shown.size()) {
+                dialog.preselect(shown.get(row).getId());
+            }
+            dialog.setVisible(true);
+        });
+        blockButton.addActionListener(e -> blockSelected());
 
         // Nhắn tin: nút hoặc bấm đúp 1 dòng
         chatButton.addActionListener(e -> openChatWithSelected());
@@ -116,7 +125,29 @@ public class OnlineFriendPanel extends BaseTablePanel {
         }
     }
 
+    /** Chặn người đang chọn: hỏi xác nhận, chặn rồi bỏ khỏi danh sách (chặn thì cũng huỷ kết bạn). */
+    private void blockSelected() {
+        int row = getSelectedModelRow();
+        if (row < 0 || row >= shown.size()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một người bạn.", "Bạn bè đang online",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        User u = shown.get(row);
+        int ok = JOptionPane.showConfirmDialog(this,
+                "Chặn " + u.getFullName() + "? Hai bạn sẽ huỷ kết bạn và không nhắn tin cho nhau được.",
+                "Chặn", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (ok != JOptionPane.OK_OPTION) {
+            return;
+        }
+        Async.run(() -> {
+            friendService.block(u.getId());
+            return u;
+        }, blocked -> reload());
+    }
+
     // Getter để các màn khác gắn thêm sự kiện
     public JButton getCreateGroupButton() { return createGroupButton; }
     public JButton getChatButton() { return chatButton; }
+    public JButton getBlockButton() { return blockButton; }
 }

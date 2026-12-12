@@ -1,6 +1,7 @@
 package com.chatsystem.service;
 
 import com.chatsystem.common.PasswordUtil;
+import com.chatsystem.common.Session;
 import com.chatsystem.common.db.Db;
 import com.chatsystem.common.db.DbException;
 import com.chatsystem.dao.LoginDao;
@@ -33,6 +34,9 @@ public class AuthServiceImpl implements AuthService {
 
     private static final Pattern USERNAME = Pattern.compile("[A-Za-z0-9_.]{3,50}");
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+
+    /** Lần xin mật khẩu mới gần nhất của từng tài khoản (mili giây), để giới hạn 1 lần mỗi {@value #RESET_COOLDOWN_SECONDS} giây. */
+    private final java.util.Map<Integer, Long> lastReset = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final UserDao userDao;
     private final LoginDao loginDao;
@@ -137,11 +141,50 @@ public class AuthServiceImpl implements AuthService {
     private void recordLogin(int userId) {
         Db.transaction(c -> {
             loginDao.closeStaleSessions(c, userId);  // lần trước tắt ngang: đóng tại last_seen cũ (trước khi ghi đè)
-            loginDao.insertLoginHistory(c, userId);
+            // Qua máy chủ thì ghi IP máy đang kết nối; chạy 1 máy (mode=local) thì là máy này.
+            String ip = Session.clientAddress();
+            loginDao.insertLoginHistory(c, userId, ip != null ? ip : "127.0.0.1");
             loginDao.openSession(c, userId);
             loginDao.setOnline(c, userId, true);
             return null;
         });
+    }
+
+    /** Quên mật khẩu: xem {@link AuthService#resetPassword}. */
+    @Override
+    public void resetPassword(String accountOrEmail) {
+        String key = trim(accountOrEmail);
+        if (key == null || key.isEmpty()) {
+            throw new ServiceException("Vui lòng nhập tên đăng nhập hoặc email.");
+        }
+        if (!com.chatsystem.common.mail.MailSender.isConfigured()) {
+            throw new ServiceException("Máy chủ chưa cấu hình email gửi đi nên chưa cấp lại mật khẩu được.");
+        }
+        User u = userDao.findByUsername(key).or(() -> userDao.findByEmail(key)).orElse(null);
+        if (u == null || u.getRole() != User.Role.USER || u.isLocked()) {
+            return;   // không báo gì, người lạ không biết tài khoản có tồn tại hay không
+        }
+        long now = System.currentTimeMillis();
+        Long last = lastReset.put(u.getId(), now);
+        if (last != null && now - last < RESET_COOLDOWN_SECONDS * 1000L) {
+            lastReset.put(u.getId(), last);
+            return;
+        }
+        String newPassword = AdminUserServiceImpl.randomPassword();
+        String oldHash = u.getPasswordHash();
+        userDao.updatePassword(u.getId(), PasswordUtil.hash(newPassword));
+        try {
+            com.chatsystem.common.mail.MailSender.send(u.getEmail(), "Mật khẩu mới cho tài khoản Chat System",
+                    "Xin chào " + u.getFullName() + ",\n\n"
+                            + "Bạn vừa yêu cầu mật khẩu mới cho tài khoản " + u.getUsername() + ".\n"
+                            + "Mật khẩu mới của bạn: " + newPassword + "\n\n"
+                            + "Hãy đăng nhập rồi đổi mật khẩu ngay trong mục Đổi mật khẩu. "
+                            + "Nếu bạn không yêu cầu, hãy đổi mật khẩu ngay.\n");
+        } catch (RuntimeException e) {
+            userDao.updatePassword(u.getId(), oldHash);   // gửi không được thì giữ mật khẩu cũ
+            lastReset.remove(u.getId());
+            throw e;
+        }
     }
 
     /**

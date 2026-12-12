@@ -1,6 +1,7 @@
 package com.chatsystem.user.ui;
 
 import com.chatsystem.common.Session;
+import com.chatsystem.common.crypto.GroupCrypto;
 import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.SidebarMenu;
 import com.chatsystem.common.ui.Theme;
@@ -113,9 +114,11 @@ public class UserMainFrame extends JFrame {
             return null;
         }, ok -> {
             Session.end();
+            GroupCrypto.clear();   // bỏ khoá nhóm đang giữ trong bộ nhớ
             then.run();
         }, error -> {
             Session.end();
+            GroupCrypto.clear();
             then.run();
         });
     }

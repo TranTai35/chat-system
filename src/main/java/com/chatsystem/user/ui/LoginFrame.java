@@ -1,6 +1,7 @@
 package com.chatsystem.user.ui;
 
 import com.chatsystem.common.Session;
+import com.chatsystem.common.crypto.GroupCrypto;
 import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.UiUtil;
 import com.chatsystem.model.User;
@@ -48,7 +49,10 @@ public class LoginFrame extends AuthFrame {
         Async.run(() -> authService.login(username, password, User.Role.USER),
                 user -> {
                     Session.start(user);
-                    switchTo(new UserMainFrame());
+                    // Chuẩn bị cặp khoá cho nhóm mã hoá trước khi vào màn chính; lỗi thì vẫn vào được (chỉ nhóm mã hoá chưa dùng được).
+                    Async.run(() -> GroupCrypto.ensureKeyPair(user.getUsername()),
+                            key -> switchTo(new UserMainFrame()),
+                            err -> switchTo(new UserMainFrame()));
                 },
                 error -> {
                     loginButton.setEnabled(true);

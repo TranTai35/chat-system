@@ -12,9 +12,12 @@ import java.sql.SQLException;
  */
 public class LoginDao {
 
-    /** Thêm một dòng lịch sử đăng nhập. */
-    public void insertLoginHistory(Connection c, int userId) throws SQLException {
-        Db.insert(c, "INSERT INTO login_history (user_id) VALUES (?)", ps -> ps.setInt(1, userId));
+    /** Thêm một dòng lịch sử đăng nhập, kèm địa chỉ IP của máy đăng nhập (có thể null). */
+    public void insertLoginHistory(Connection c, int userId, String ipAddress) throws SQLException {
+        Db.insert(c, "INSERT INTO login_history (user_id, ip_address) VALUES (?, ?)", ps -> {
+            ps.setInt(1, userId);
+            ps.setString(2, ipAddress);
+        });
     }
 
     /**
