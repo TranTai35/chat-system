@@ -49,6 +49,7 @@ public final class MailSender {
         if (to == null || to.isBlank() || to.contains("\r") || to.contains("\n") || to.contains(">")) {
             throw new ServiceException("Địa chỉ email người nhận không hợp lệ.");
         }
+        checkDeliverable(to.trim());
         String host = AppConfig.get("smtp.host").trim();
         int port = AppConfig.getInt("smtp.port", 587);
         String user = AppConfig.get("smtp.user", "").trim();
@@ -61,6 +62,36 @@ public final class MailSender {
             deliver(host, port, user, password, from, to.trim(), subject, body);
         } catch (IOException e) {
             throw new ServiceException("Không gửi được email: " + e.getMessage(), e);
+        }
+    }
+
+    /** Tên miền dành riêng cho ví dụ / thử nghiệm (RFC 2606, RFC 6761): không bao giờ nhận được thư. */
+    private static final java.util.Set<String> RESERVED_DOMAINS = java.util.Set.of(
+            "example.com", "example.net", "example.org", "localhost");
+    private static final java.util.Set<String> RESERVED_TLDS = java.util.Set.of(
+            "example", "test", "invalid", "localhost", "local");
+
+    /**
+     * Báo lỗi sớm khi email chắc chắn không nhận được thư: sai dạng hoặc tên miền ví dụ (dữ liệu mẫu dùng
+     * {@code ...@example.com}). Gmail SMTP vẫn nhận các địa chỉ này rồi mới trả thư về sau, nên nếu không
+     * kiểm tra ở đây thì ứng dụng báo "đã gửi", mật khẩu bị đổi mà người dùng không bao giờ nhận được thư.
+     */
+    static void checkDeliverable(String to) {
+        int at = to.lastIndexOf('@');
+        String domain = at > 0 ? to.substring(at + 1).toLowerCase(java.util.Locale.ROOT) : "";
+        if (at <= 0 || domain.isEmpty() || !domain.contains(".") && !domain.equals("localhost")
+                || to.indexOf(' ') >= 0) {
+            throw new ServiceException("Email của tài khoản không hợp lệ, không gửi thư được.");
+        }
+        String tld = domain.substring(domain.lastIndexOf('.') + 1);
+        if (RESERVED_DOMAINS.contains(domain) || RESERVED_TLDS.contains(tld)
+                || RESERVED_DOMAINS.stream().anyMatch(d -> domain.endsWith("." + d))) {
+            if (!tlsEnabled() && "localhost".equals(domain)) {
+                return;   // thử với máy chủ SMTP giả trên máy
+            }
+            // Không ghi lại địa chỉ: màn Quên mật khẩu cũng gọi hàm này, người lạ không được thấy email.
+            throw new ServiceException("Email của tài khoản là địa chỉ mẫu (ví dụ ...@example.com) nên không nhận "
+                    + "được thư. Mật khẩu chưa bị đổi; hãy sửa email thành email thật rồi thử lại.");
         }
     }
 
