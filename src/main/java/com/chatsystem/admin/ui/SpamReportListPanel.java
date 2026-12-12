@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * Admin 4. Danh sách báo cáo spam.
  * - Sắp xếp theo thời gian / tên đăng nhập
- * - Lọc theo khoảng thời gian (ô Từ / Đến dạng yyyy-MM-dd, Enter hoặc rời ô để lọc), theo tên đăng nhập (ô tìm kiếm)
+ * - Lọc theo khoảng thời gian (ô Từ / Đến dạng yyyy-MM-dd, Enter hoặc rời ô để lọc), theo tên đăng nhập hoặc email (ô tìm kiếm)
  * - Khoá tài khoản người bị báo cáo (khoá thật, đăng nhập lại bị chặn)
  * Dữ liệu lấy qua {@link StatsService} (không gọi DAO trực tiếp), tải lại mỗi lần mở màn.
  */
@@ -28,8 +28,9 @@ public class SpamReportListPanel extends BaseTablePanel {
     public static final int COL_TIME = 0;
     public static final int COL_REPORTED = 1;
     public static final int COL_REPORTED_NAME = 2;
-    public static final int COL_REPORTER = 3;
-    public static final int COL_STATUS = 4;
+    public static final int COL_REPORTED_EMAIL = 3;
+    public static final int COL_REPORTER = 4;
+    public static final int COL_STATUS = 5;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -47,11 +48,11 @@ public class SpamReportListPanel extends BaseTablePanel {
 
     public SpamReportListPanel() {
         super("Danh sách báo cáo spam", new String[]{
-                "Thời gian", "Tên đăng nhập bị báo cáo", "Họ tên", "Người báo cáo", "Trạng thái tài khoản"});
+                "Thời gian", "Tên đăng nhập bị báo cáo", "Họ tên", "Email", "Người báo cáo", "Trạng thái tài khoản"});
 
         // ----- Bộ lọc -----
-        setSearchPlaceholder("Tìm theo tên đăng nhập");
-        setSearchColumns(COL_REPORTED, COL_REPORTER);
+        setSearchPlaceholder("Tìm theo tên đăng nhập hoặc email");
+        setSearchColumns(COL_REPORTED, COL_REPORTED_EMAIL, COL_REPORTER);
         fromField = addFilter("Từ:", UiUtil.textField("yyyy-MM-dd", 10));
         toField = addFilter("Đến:", UiUtil.textField("yyyy-MM-dd", 10));
 
@@ -67,6 +68,7 @@ public class SpamReportListPanel extends BaseTablePanel {
         setColumnWidth(COL_TIME, 150);
         setColumnWidth(COL_REPORTED, 190);
         setColumnWidth(COL_REPORTED_NAME, 190);
+        setColumnWidth(COL_REPORTED_EMAIL, 220);
         setColumnWidth(COL_REPORTER, 140);
         setColumnWidth(COL_STATUS, 150);
 
@@ -108,7 +110,7 @@ public class SpamReportListPanel extends BaseTablePanel {
             List<Object[]> rows = new ArrayList<>();
             for (SpamReport r : list) {
                 rows.add(new Object[]{r.getCreatedAt().format(TIME), r.getReportedUsername(), r.getReportedFullName(),
-                        r.getReporterUsername(), r.isReportedLocked() ? "Bị khoá" : "Hoạt động"});
+                        r.getReportedEmail(), r.getReporterUsername(), r.isReportedLocked() ? "Bị khoá" : "Hoạt động"});
             }
             setRows(rows);
         });
