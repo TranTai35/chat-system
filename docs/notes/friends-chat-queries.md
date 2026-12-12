@@ -197,6 +197,38 @@ UPDATE conversation_members SET cleared_at = LOCALTIMESTAMP(3), last_read_at = L
 ```
 Mốc thời gian lấy bằng giờ CSDL (`LOCALTIMESTAMP(3)`), cùng đồng hồ với `messages.sent_at`. Gửi tin xong service đọc lại tin theo id để giờ gửi trả về cũng là giờ CSDL.
 
+## Chat nhóm, tìm tin nhắn, xoá nhiều tin (issue #68)
+
+### 14. Tìm trong tin nhắn của mọi cuộc chat
+`MessageDao.search(userId, keyword, 200)`. Không phân biệt hoa thường và dấu (`unaccent` + `ILIKE`); `%`, `_`, `\` trong từ khoá được thoát nên tìm đúng như gõ. Bỏ tin đã xoá phía mình, tin trước `cleared_at` và nhóm mã hoá (máy chủ chỉ có bản mã).
+```sql
+SELECT m.id, m.conversation_id, s.full_name AS sender_name, m.content, m.sent_at,
+       CASE WHEN c.type = 'GROUP' THEN c.name ELSE o.full_name END AS conversation_title
+  FROM conversation_members cm
+  JOIN conversations c ON c.id = cm.conversation_id AND NOT c.is_encrypted
+  JOIN messages m ON m.conversation_id = c.id
+  LEFT JOIN users s ON s.id = m.sender_id
+  LEFT JOIN conversation_members om ON c.type = 'PRIVATE' AND om.conversation_id = c.id AND om.user_id <> cm.user_id
+  LEFT JOIN users o ON o.id = om.user_id
+ WHERE cm.user_id = 4 AND m.iv IS NULL
+   AND unaccent(m.content) ILIKE unaccent('%do an%')
+   AND (cm.cleared_at IS NULL OR m.sent_at > cm.cleared_at)
+   AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = cm.user_id AND h.message_id = m.id)
+ ORDER BY m.sent_at DESC, m.id DESC
+ LIMIT 200;
+```
+Dữ liệu mẫu: `nhanntt` tìm "do an" hoặc "ĐỒ ÁN" đều ra 3 tin (2 tin ở nhóm Lớp 24CTT3, 1 tin trong chat riêng với `taitp`), không ra tin của nhóm mã hoá "Nhóm đồ án Java".
+Tìm trong 1 nhóm mã hoá thì dùng ô tìm trong cuộc chat: tìm ở máy mình trên nội dung đã giải mã.
+
+### 15. Xoá nhiều tin phía mình (1 transaction)
+Service kiểm tra mọi tin đều còn và thuộc cuộc chat mình là thành viên, rồi mới ẩn cả lô; có 1 tin không hợp lệ thì không ẩn tin nào.
+```sql
+BEGIN;
+INSERT INTO message_hidden (user_id, message_id) VALUES (4, 61) ON CONFLICT DO NOTHING;
+INSERT INTO message_hidden (user_id, message_id) VALUES (4, 62) ON CONFLICT DO NOTHING;
+COMMIT;
+```
+
 ## Quy tắc kiểm tra ở service
 
 Bản PostgreSQL có thêm `CHECK` ở CSDL cho "không tự kết bạn / gửi lời mời / chặn / báo cáo chính mình" (MySQL không cho `CHECK` trên cột khoá ngoại có `CASCADE`). Service vẫn kiểm tra trước để báo lỗi dễ hiểu thay vì lỗi CSDL.
@@ -212,5 +244,7 @@ Bản PostgreSQL có thêm `CHECK` ở CSDL cho "không tự kết bạn / gửi
 | Không nhắn cho chính mình, cho admin hay người không tồn tại | `ChatService.openPrivateConversation` |
 | Nhóm mã hoá không nhận tin bản rõ (mã hoá nhóm làm ở đợt sau) | `ChatService.sendText` |
 | Xoá tin / xoá lịch sử / đánh dấu đã đọc chỉ trong cuộc chat mình là thành viên | `ChatService.hideMessage`, `clearHistory`, `markRead` |
+| Xoá nhiều tin: 1–500 tin, tin nào cũng phải còn và thuộc cuộc chat của mình, nếu không thì không ẩn tin nào | `ChatService.hideMessages` |
+| Tìm tin: từ khoá không rỗng, tối đa 100 ký tự; chỉ trong cuộc chat của mình, tối đa 200 dòng | `ChatService.searchMessages` |
 
 Đã thử các quy tắc trên bằng một chương trình nhỏ gọi thẳng `FriendService`, `ChatService` với dữ liệu mẫu: 34/34 ca đúng (gồm cả các ca phải báo lỗi).

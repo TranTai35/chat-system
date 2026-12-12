@@ -76,10 +76,10 @@ public class UserMainFrame extends JFrame {
             chatPanel.openPrivateChat(person.getId());
         });
 
-        // Bấm 1 kết quả tìm kiếm -> chuyển sang "Tin nhắn", mở hội thoại và nhảy tới tin khớp từ khoá
-        messageSearchPanel.setOpenChatHandler((conversation, keyword) -> {
+        // Bấm 1 kết quả tìm kiếm -> chuyển sang "Tin nhắn", mở hội thoại và nhảy tới đúng tin đó
+        messageSearchPanel.setOpenChatHandler(result -> {
             menu.show("Tin nhắn");
-            chatPanel.openConversation(conversation, keyword);
+            chatPanel.openMessage(result.getConversationId(), result.getMessageId(), messageSearchPanel.getKeyword());
         });
     }
 
