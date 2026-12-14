@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng – Hệ thống Chat
 
-> **Bản nháp (issue #75).** Ảnh trong thư mục `anh/` được chụp lại sau 12:00 Thứ Hai 14/12 (lúc `main` ngừng sửa code), từ ứng dụng thật chạy `mode=remote` với dữ liệu mẫu. Mục nào chưa có ảnh thì ảnh sẽ được thêm ở bản cuối.
+> Ảnh trong thư mục `anh/` chụp ngày 14/12/2026 từ `main` đã chốt code, ứng dụng thật chạy `mode=remote` với dữ liệu mẫu (`script/sample_data.sql`), thêm một tài khoản thử email và một nhóm mã hoá tạo mới.
 
 ## Mục lục
 1. [Cài đặt và chạy](#1-cài-đặt-và-chạy)
@@ -108,21 +108,22 @@ Trong khung chat nhóm, bấm ⋮ → **Quản lý nhóm**. Admin của nhóm đ
 
 ### 2.13. Tìm tin nhắn
 ![Tìm trong cuộc chat](anh/u14-tim-trong-cuoc-chat.png)
-Bấm biểu tượng kính lúp trong khung chat để tìm trong cuộc chat đang mở, dùng ↑ ↓ để chuyển giữa các kết quả.
+Bấm biểu tượng kính lúp trong khung chat để tìm trong cuộc chat đang mở (không cần dấu); từ khoá được tô vàng, dùng ↑ ↓ để chuyển giữa các kết quả.
 
 ![Tìm trong tin nhắn](anh/u15-tim-trong-tin-nhan.png)
 Màn **Tìm trong tin nhắn** tìm trong mọi cuộc chat (không cần dấu); bấm **Mở đoạn chat** để nhảy tới đúng tin. Nhóm mã hoá không tìm ở đây được.
 
 ### 2.14. Xoá tin và xoá lịch sử
 ![Xoá nhiều tin](anh/u16-xoa-nhieu-tin.png)
-Chọn một hoặc nhiều tin rồi bấm **Xoá các tin đã chọn** (**Bỏ chọn** để huỷ). Menu ⋮ → **Xoá toàn bộ lịch sử** xoá cả cuộc chat ở phía mình, người khác vẫn thấy.
+Giữ **Ctrl** và bấm vào từng tin để chọn nhiều tin, rồi bấm **Xoá n tin** (**Bỏ chọn** hoặc **Esc** để huỷ). Tin chỉ bị xoá ở phía mình. Menu ⋮ → **Xoá toàn bộ lịch sử** xoá cả cuộc chat ở phía mình, người khác vẫn thấy.
 
 ### 2.15. Gợi ý và chỉnh câu bằng LLM
 ![Gợi ý](anh/u17-goi-y.png)
 Bấm **Gợi ý**: máy chủ đọc các tin gần đây và nhờ Gemini đề xuất 3 câu trả lời; bấm một câu để điền vào ô nhập.
 
+![Câu nháp](anh/u18a-cau-nhap.png)
 ![Chỉnh câu](anh/u18-chinh-cau.png)
-Gõ câu nháp rồi bấm **Chỉnh câu**: câu được viết lại đúng chính tả, có dấu, lịch sự hơn và thay vào ô nhập để sửa tiếp trước khi gửi.
+Gõ câu nháp (ảnh trên) rồi bấm **Chỉnh câu**: câu được viết lại đúng chính tả, có dấu và thay vào ô nhập (ảnh dưới) để sửa tiếp trước khi gửi.
 
 ### 2.16. Báo cáo spam
 ![Báo cáo spam](anh/u19-bao-cao-spam.png)
