@@ -86,6 +86,7 @@ public class StatsServiceImpl implements StatsService {
             dao.resolveReportsOf(c, u.getId());
             return null;
         });
+        UserServiceImpl.notifyLocked(u.getId());   // đẩy người đó ra nếu đang online (issue #83)
     }
 
     // ------------------------------------------------------------------ A5, A6

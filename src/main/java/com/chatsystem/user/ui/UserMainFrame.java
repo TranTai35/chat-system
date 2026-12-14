@@ -5,6 +5,7 @@ import com.chatsystem.common.crypto.GroupCrypto;
 import com.chatsystem.common.ui.Async;
 import com.chatsystem.common.ui.SidebarMenu;
 import com.chatsystem.common.ui.Theme;
+import com.chatsystem.net.PushEvent;
 import com.chatsystem.service.AuthService;
 import com.chatsystem.service.Services;
 
@@ -12,6 +13,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.function.Consumer;
 
 /**
  * Cửa sổ chính phân hệ người dùng (sau khi đăng nhập): menu bên trái, nội dung bên phải.
@@ -24,6 +26,16 @@ public class UserMainFrame extends JFrame {
 
     /** Gửi tín hiệu "còn sống" định kỳ để bạn bè thấy mình online; dừng khi đăng xuất. */
     private final Timer heartbeatTimer = new Timer(AuthService.HEARTBEAT_SECONDS * 1000, e -> sendHeartbeat());
+
+    /** Nghe sự kiện "tài khoản bị khoá" máy chủ đẩy xuống (mode=remote); gỡ khi đóng cửa sổ. */
+    private final Consumer<PushEvent> lockListener = event -> {
+        if (PushEvent.ACCOUNT_LOCKED.equals(event.type())) {
+            SwingUtilities.invokeLater(() -> forceLogout("Tài khoản của bạn đã bị admin khoá."));
+        }
+    };
+
+    /** Đã đẩy ra màn đăng nhập rồi thì không làm lại (sự kiện đẩy và heartbeat có thể đến gần nhau). */
+    private boolean forcedOut;
 
     public UserMainFrame() {
         super("Chat System");
@@ -56,6 +68,7 @@ public class UserMainFrame extends JFrame {
         add(menu.getContentPanel(), BorderLayout.CENTER);
 
         heartbeatTimer.start();
+        Services.addPushListener(lockListener);
 
         // Đóng cửa sổ = đăng xuất: ghi lại để bạn bè thấy mình offline
         addWindowListener(new WindowAdapter() {
@@ -98,12 +111,29 @@ public class UserMainFrame extends JFrame {
         }
         int userId = Session.currentUserId();
         // Lỗi CSDL thoáng qua thì bỏ qua, lần sau gửi lại; không hiện hộp thoại mỗi 30 giây.
-        Async.run(() -> authService.heartbeat(userId), ok -> { }, error -> { });
+        // Trả false = tài khoản đã bị khoá hoặc phiên đã bị đóng (issue #83): về màn đăng nhập.
+        Async.run(() -> authService.heartbeat(userId), ok -> {
+            if (Boolean.FALSE.equals(ok)) {
+                forceLogout("Tài khoản của bạn đã bị khoá hoặc phiên đăng nhập đã kết thúc.\nVui lòng đăng nhập lại.");
+            }
+        }, error -> { });
+    }
+
+    /** Bị khoá khi đang dùng: báo cho người dùng, đăng xuất rồi về màn đăng nhập (issue #83). */
+    private void forceLogout(String message) {
+        if (forcedOut || !isDisplayable()) {
+            return;
+        }
+        forcedOut = true;
+        heartbeatTimer.stop();
+        JOptionPane.showMessageDialog(this, message, "Đăng xuất", JOptionPane.WARNING_MESSAGE);
+        logout();
     }
 
     /** Ghi đăng xuất vào CSDL (trong luồng nền), xong thì chạy {@code then}. Lỗi mạng/CSDL không chặn việc thoát. */
     private void endSession(Runnable then) {
         heartbeatTimer.stop();
+        Services.removePushListener(lockListener);
         if (!Session.isLoggedIn()) {
             then.run();
             return;
