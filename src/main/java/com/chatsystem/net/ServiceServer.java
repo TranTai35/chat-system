@@ -127,7 +127,7 @@ public final class ServiceServer implements AutoCloseable {
         private final Socket socket;
         private ObjectOutputStream out;
         private volatile User user;
-        /** Admin đã khoá tài khoản đang đăng nhập trên kết nối này: chỉ còn được đăng xuất (issue #83). */
+        /** Admin đã khoá tài khoản đang đăng nhập trên kết nối này: chỉ còn được đăng xuất / heartbeat (issue #83). */
         private volatile boolean locked;
 
         Connection(Socket socket) {
@@ -215,7 +215,7 @@ public final class ServiceServer implements AutoCloseable {
          * ứng dụng khác nên máy chủ không được chỉ dựa vào việc giao diện ẩn nút.
          * <ul>
          *   <li>Chưa đăng nhập chỉ được đăng nhập, đăng ký và xin mật khẩu mới (quên mật khẩu);</li>
-         *   <li>tài khoản vừa bị admin khoá chỉ còn được đăng xuất;</li>
+         *   <li>tài khoản vừa bị admin khoá chỉ còn được đăng xuất và heartbeat (heartbeat trả false);</li>
          *   <li>danh sách/thống kê của admin chỉ admin được gọi;</li>
          *   <li>hàm nhận mã người dùng của chính mình (heartbeat, logout, đổi mật khẩu, sửa hồ sơ)
          *       chỉ được dùng cho người đang đăng nhập trên kết nối này.</li>
@@ -232,7 +232,8 @@ public final class ServiceServer implements AutoCloseable {
             if (u == null) {
                 throw new ServiceException("Bạn chưa đăng nhập.");
             }
-            if (locked && !(AuthService.class.getName().equals(service) && "logout".equals(method))) {
+            if (locked && !(AuthService.class.getName().equals(service)
+                    && ("logout".equals(method) || "heartbeat".equals(method)))) {
                 throw new ServiceException("Tài khoản của bạn đã bị khoá.");
             }
             boolean adminOnly = AdminUserService.class.getName().equals(service)
