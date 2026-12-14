@@ -153,12 +153,17 @@ public class FriendServiceImpl implements FriendService {
      * Chặn một người: thêm vào {@code blocks}, huỷ kết bạn và xoá lời mời giữa 2 người, cùng 1 transaction.
      * Sau đó người bị chặn không gửi lại lời mời được (xem {@link #sendRequest}).
      *
-     * @throws ServiceException chặn chính mình
+     * @throws ServiceException chặn chính mình, người bị chặn không còn tồn tại hoặc là admin
      */
     @Override
     public void block(int userId) {
         int me = Session.currentUserId();
         checkNotSelf(me, userId, "Không thể chặn chính mình.");
+        // Kiểm tra trước khi chèn (issue #82): tài khoản có thể vừa bị admin xoá, khi đó chèn vào blocks
+        // sẽ lỗi khoá ngoại và hiện nguyên câu SQL. Không cho chặn tài khoản admin.
+        userDao.findById(userId)
+                .filter(u -> u.getRole() == User.Role.USER)
+                .orElseThrow(() -> new ServiceException("Không tìm thấy người dùng này."));
         Db.transaction(c -> {
             friendDao.insertBlock(c, me, userId);
             friendDao.deleteFriendship(c, me, userId);
