@@ -112,7 +112,7 @@ public class AdminStatsDao {
     /** Báo cáo spam mới nhất lên đầu. Lọc theo khoảng ngày và tên đăng nhập người bị báo cáo (theo đề). */
     public List<SpamReport> findSpamReports(LocalDate from, LocalDate to, String keyword) {
         String sql = "SELECT r.id, r.created_at, r.reason, r.status, "
-                + "ru.id AS reported_id, ru.username AS reported_username, ru.full_name AS reported_full_name, "
+                + "ru.id AS reported_id, ru.username AS reported_username, ru.full_name AS reported_full_name, ru.email AS reported_email, "
                 + "ru.is_locked AS reported_locked, rp.id AS reporter_id, rp.username AS reporter_username "
                 + "FROM spam_reports r "
                 + "JOIN users ru ON ru.id = r.reported_id "
@@ -134,6 +134,7 @@ public class AdminStatsDao {
             r.setReportedId(rs.getInt("reported_id"));
             r.setReportedUsername(rs.getString("reported_username"));
             r.setReportedFullName(rs.getString("reported_full_name"));
+            r.setReportedEmail(rs.getString("reported_email"));
             r.setReportedLocked(rs.getBoolean("reported_locked"));
             r.setReporterId(rs.getInt("reporter_id"));
             r.setReporterUsername(rs.getString("reporter_username"));

@@ -14,6 +14,7 @@ public class SpamReport implements java.io.Serializable {
     private int reportedId;
     private String reportedUsername;
     private String reportedFullName;
+    private String reportedEmail;
     private boolean reportedLocked;
     private int reporterId;
     private String reporterUsername;
@@ -34,6 +35,10 @@ public class SpamReport implements java.io.Serializable {
 
     public String getReportedFullName() { return reportedFullName; }
     public void setReportedFullName(String reportedFullName) { this.reportedFullName = reportedFullName; }
+
+    /** Email của người bị báo cáo (để admin lọc theo email). */
+    public String getReportedEmail() { return reportedEmail; }
+    public void setReportedEmail(String reportedEmail) { this.reportedEmail = reportedEmail; }
 
     /** Tài khoản bị báo cáo hiện có đang bị khoá không (cột "Trạng thái tài khoản"). */
     public boolean isReportedLocked() { return reportedLocked; }

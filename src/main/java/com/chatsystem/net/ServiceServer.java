@@ -81,13 +81,20 @@ public final class ServiceServer implements AutoCloseable {
         return list != null && !list.isEmpty();
     }
 
-    /** Đẩy một sự kiện xuống mọi kết nối của người này. Trả về false nếu họ đang offline. */
+    /**
+     * Đẩy một sự kiện xuống mọi kết nối của người này. Trả về false nếu họ đang offline.
+     * Sự kiện {@link PushEvent#ACCOUNT_LOCKED} còn đánh dấu các kết nối đó là bị khoá (xem {@code authorize}).
+     */
     public boolean push(int userId, PushEvent event) {
         CopyOnWriteArrayList<Connection> list = byUser.get(userId);
         if (list == null || list.isEmpty()) {
             return false;
         }
+        boolean lock = PushEvent.ACCOUNT_LOCKED.equals(event.type());
         for (Connection c : list) {
+            if (lock) {
+                c.locked = true;
+            }
             c.send(event);
         }
         return true;
@@ -120,6 +127,8 @@ public final class ServiceServer implements AutoCloseable {
         private final Socket socket;
         private ObjectOutputStream out;
         private volatile User user;
+        /** Admin đã khoá tài khoản đang đăng nhập trên kết nối này: chỉ còn được đăng xuất / heartbeat (issue #83). */
+        private volatile boolean locked;
 
         Connection(Socket socket) {
             this.socket = socket;
@@ -206,6 +215,7 @@ public final class ServiceServer implements AutoCloseable {
          * ứng dụng khác nên máy chủ không được chỉ dựa vào việc giao diện ẩn nút.
          * <ul>
          *   <li>Chưa đăng nhập chỉ được đăng nhập, đăng ký và xin mật khẩu mới (quên mật khẩu);</li>
+         *   <li>tài khoản vừa bị admin khoá chỉ còn được đăng xuất và heartbeat (heartbeat trả false);</li>
          *   <li>danh sách/thống kê của admin chỉ admin được gọi;</li>
          *   <li>hàm nhận mã người dùng của chính mình (heartbeat, logout, đổi mật khẩu, sửa hồ sơ)
          *       chỉ được dùng cho người đang đăng nhập trên kết nối này.</li>
@@ -221,6 +231,10 @@ public final class ServiceServer implements AutoCloseable {
             User u = user;
             if (u == null) {
                 throw new ServiceException("Bạn chưa đăng nhập.");
+            }
+            if (locked && !(AuthService.class.getName().equals(service)
+                    && ("logout".equals(method) || "heartbeat".equals(method)))) {
+                throw new ServiceException("Tài khoản của bạn đã bị khoá.");
             }
             boolean adminOnly = AdminUserService.class.getName().equals(service)
                     || StatsService.class.getName().equals(service)
@@ -291,6 +305,7 @@ public final class ServiceServer implements AutoCloseable {
         private void attach(User u) {
             detach();
             user = u;
+            locked = false;   // đăng nhập lại được nghĩa là đã mở khoá
             byUser.computeIfAbsent(u.getId(), k -> new CopyOnWriteArrayList<>()).add(this);
             listener.userConnected(u.getId());
         }

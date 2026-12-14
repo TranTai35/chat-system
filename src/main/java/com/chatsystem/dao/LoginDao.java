@@ -63,11 +63,12 @@ public class LoginDao {
     /**
      * Tín hiệu "còn sống", gọi mỗi 30 giây khi ứng dụng đang mở. Chỉ cập nhật khi người này vẫn đang
      * đăng nhập (is_online = true), để một tín hiệu đến muộn sau khi đăng xuất không làm họ online lại.
+     * Tài khoản đã bị admin khoá cũng trả false (issue #83) để ứng dụng đưa người đó về màn đăng nhập.
      *
-     * @return false nếu không có dòng nào được cập nhật (đã đăng xuất ở nơi khác)
+     * @return false nếu không có dòng nào được cập nhật (đã đăng xuất ở nơi khác hoặc đã bị khoá)
      */
     public boolean touchLastSeen(int userId) {
-        return Db.update("UPDATE users SET last_seen = LOCALTIMESTAMP(3) WHERE id = ? AND is_online",
+        return Db.update("UPDATE users SET last_seen = LOCALTIMESTAMP(3) WHERE id = ? AND is_online AND NOT is_locked",
                 ps -> ps.setInt(1, userId)) > 0;
     }
 }

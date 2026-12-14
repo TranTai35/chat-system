@@ -96,6 +96,18 @@ public class UserServiceImpl implements UserService {
         User u = getById(userId);
         checkCanLock(u, locked);
         userDao.setLocked(userId, locked);
+        if (locked) {
+            notifyLocked(userId);
+        }
+    }
+
+    /**
+     * Báo cho người vừa bị khoá nếu họ đang online (issue #83): máy chủ chặn kết nối của họ và ứng dụng
+     * về màn đăng nhập. Dùng chung cho nút Khoá ở Quản lý người dùng và ở Báo cáo spam.
+     */
+    static void notifyLocked(int userId) {
+        PushPublisher.toUsers(java.util.List.of(userId),
+                new com.chatsystem.net.PushEvent(com.chatsystem.net.PushEvent.ACCOUNT_LOCKED, null));
     }
 
     @Override
