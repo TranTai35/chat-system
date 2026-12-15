@@ -1,8 +1,5 @@
 # Thiết kế cơ sở dữ liệu – Chat System (Phiên bản 2)
 
-> **Bản nháp cho báo cáo (issue #76).** Hạn bản nháp 12:00 T3 15/12, bản cuối 12:00 T4 16/12.
-> Góp ý: comment vào Pull Request hoặc nhắn Nhân.
-
 Phụ trách: Nguyễn Trần Trung Nhân (24127476)
 
 - Hệ quản trị: **PostgreSQL 14 trở lên**, CSDL tên `chat_system`.
