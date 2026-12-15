@@ -180,7 +180,9 @@ public final class ServiceServer implements AutoCloseable {
             }
             try {
                 authorize(request);
-                Object result = Session.runAs(user, clientIp(), () -> method.invoke(impl, request.args()));
+                Object result = hasOtherSession(request)
+                        ? null   // đăng xuất ở 1 cửa sổ, tài khoản còn cửa sổ khác: không đặt offline (issue #85)
+                        : Session.runAs(user, clientIp(), () -> method.invoke(impl, request.args()));
                 result = afterCall(request, result);
                 result = sanitize(result);
                 if (result instanceof Optional<?> optional) {
@@ -192,6 +194,21 @@ public final class ServiceServer implements AutoCloseable {
             } catch (Exception e) {
                 return fail(request, e);
             }
+        }
+
+        /**
+         * Yêu cầu đăng xuất của một kết nối trong khi cùng tài khoản còn đăng nhập ở kết nối khác (nhiều cửa sổ):
+         * chỉ gỡ kết nối này ({@code afterCall}), không gọi {@code AuthService.logout} vì hàm đó đặt cả tài khoản
+         * offline và đóng phiên dùng, làm cửa sổ còn lại bị heartbeat đẩy ra (issue #85).
+         */
+        private boolean hasOtherSession(Request request) {
+            User u = user;
+            if (u == null || !AuthService.class.getName().equals(request.service())
+                    || !"logout".equals(request.method())) {
+                return false;
+            }
+            CopyOnWriteArrayList<Connection> list = byUser.get(u.getId());
+            return list != null && list.stream().anyMatch(c -> c != this);
         }
 
         /** IP của máy đang kết nối (không có port), để ghi vào lịch sử đăng nhập. */
