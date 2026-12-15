@@ -1,7 +1,5 @@
 # Điểm nổi bật
 
-> Phần Tài lấy theo ý Tài gửi ở issue #75 (13/12). Phần Nhân đang để các ý lấy từ README và PR của Nhân, **chờ Nhân gửi ý của mình** để thay vào.
-
 ## 1. Mô hình máy khách – máy chủ qua TCP socket tự viết
 - Máy chủ Spring Boot (`chat-server.jar`) giữ CSDL; hai ứng dụng chỉ biết địa chỉ máy chủ, không giữ mật khẩu CSDL.
 - Giao thức tự viết trên TCP socket thuần (không dùng WebSocket hay thư viện RPC): gói `Request` / `Response` / `PushEvent`.
@@ -13,9 +11,11 @@
 - **Lịch sử đăng nhập có IP thật:** IP lấy từ chính kết nối socket ở máy chủ (không do ứng dụng tự khai), ghi vào CSDL mỗi lần đăng nhập và hiện ở màn admin.
 - Admin khoá tài khoản đang online thì người đó bị đẩy ra ngay.
 
-## 3. Tin nhắn thời gian thực
-- Tin mới, lời mời kết bạn, thay đổi nhóm được máy chủ **đẩy xuống** ứng dụng của người đang online (`PushEvent`), ứng dụng không phải hỏi lại liên tục. Online tính theo kết nối socket: tắt ứng dụng hay mất mạng là thành offline ngay.
-- Tìm tin nhắn không phân biệt dấu tiếng Việt (`unaccent` của PostgreSQL), nhảy tới đúng tin và tô từ khoá; Ctrl + bấm để chọn và xoá nhiều tin một lần.
+## 3. Tin nhắn thời gian thực và cơ sở dữ liệu
+- Tin mới, lời mời kết bạn, thay đổi nhóm được máy chủ **đẩy xuống** ứng dụng của người đang online (`PushEvent`), ứng dụng không phải hỏi lại liên tục. Online tính theo kết nối socket: tắt ứng dụng hay mất mạng là thành offline ngay; một tài khoản mở nhiều cửa sổ thì chỉ offline khi cửa sổ cuối cùng đóng.
+- Tìm tin nhắn không phân biệt dấu tiếng Việt (`unaccent` của PostgreSQL) trong một cuộc chat hoặc mọi cuộc chat, nhảy tới đúng tin và tô từ khoá; Ctrl + bấm để chọn và xoá nhiều tin một lần; xoá tin và xoá lịch sử chỉ ẩn ở phía mình, người khác vẫn thấy.
+- Chặn một người thì huỷ kết bạn và lời mời hai chiều trong một transaction; người bị chặn không tìm thấy, không nhắn được cho người chặn.
+- CSDL PostgreSQL giữ nguyên lược đồ Phiên bản 1 (chỉ thêm `users.last_seen`); script tạo CSDL và dữ liệu mẫu chạy được trên PostgreSQL 14 trở lên, dữ liệu mẫu đủ để thấy số liệu ở mọi màn thống kê và cả hai biểu đồ.
 
 ## 4. Nhóm chat mã hoá đầu cuối
 - Mỗi người dùng có cặp khoá RSA-2048 tạo trên máy mình; **khoá bí mật không bao giờ rời máy** (lưu ở thư mục người dùng, không lưu trong CSDL).

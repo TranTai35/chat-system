@@ -26,17 +26,22 @@ psql -U postgres -d chat_system -f script/sample_data.sql
 `create_db.sql` tạo bảng, `sample_data.sql` thêm dữ liệu mẫu: 22 tài khoản (1 admin), bạn bè, lời mời, nhóm chat, tin nhắn, báo cáo spam.
 
 ### 1.2. Cấu hình
-Sửa `release/config.properties` (hoặc tạo `release/config.local.properties`, file này ghi đè file chung):
+Gói nộp có sẵn file `release/config.properties`, đã điền:
+- `mode=remote` và địa chỉ máy chủ `localhost:9000`;
+- 5 dòng `smtp.*` (Gmail của nhóm, dùng cho Quên mật khẩu và Cấp lại mật khẩu);
+- `llm.api.key`, `llm.model` (khoá Gemini của nhóm, dùng cho Gợi ý và Chỉnh câu).
+
+**Chỉ cần điền một dòng:** mở `release/config.properties` bằng Notepad, tìm dòng `db.password=` và ghi mật khẩu tài khoản `postgres` trên máy chấm bài, ví dụ `db.password=mat_khau_postgres_cua_thay`, rồi lưu lại. Nếu PostgreSQL không dùng tài khoản `postgres` hay cổng `5432` thì sửa thêm `db.user`, `db.port`.
 
 | Khoá | Ý nghĩa |
 | --- | --- |
 | `mode=remote` | ứng dụng gọi máy chủ qua socket (cách chạy bản nộp) |
 | `server.host`, `server.port` | địa chỉ máy chủ, mặc định `localhost:9000` |
 | `db.host`, `db.port`, `db.name`, `db.user`, `db.password` | kết nối PostgreSQL (chỉ máy chủ đọc) |
-| `smtp.host`, `smtp.port`, `smtp.user`, `smtp.password`, `smtp.from` | Gmail gửi mật khẩu mới (Quên mật khẩu, Cấp lại mật khẩu). `smtp.password` là **mật khẩu ứng dụng** của Gmail |
-| `llm.api.key`, `llm.model` | khoá Gemini cho Gợi ý / Chỉnh câu (lấy ở Google AI Studio) |
+| `smtp.host`, `smtp.port`, `smtp.user`, `smtp.password`, `smtp.from` | Gmail gửi mật khẩu mới (đã điền sẵn trong gói nộp) |
+| `llm.api.key`, `llm.model` | khoá Gemini cho Gợi ý / Chỉnh câu (đã điền sẵn trong gói nộp) |
 
-Để trống phần `smtp.*` hoặc `llm.*` thì các chức năng đó báo "chưa cấu hình", các chức năng khác vẫn chạy.
+Nếu xoá trống phần `smtp.*` hoặc `llm.*` thì các chức năng đó chỉ báo "chưa cấu hình", các chức năng khác vẫn chạy.
 
 ### 1.3. Chạy
 Mở 3 cửa sổ PowerShell, **đều đứng trong thư mục `release`** (ứng dụng đọc `config.properties` ở thư mục đang đứng):
